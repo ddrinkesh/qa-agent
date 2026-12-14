@@ -1,0 +1,23 @@
+{
+  "_source": "PAGE-SPEED.md §1. Per-project overrides: budgets/<name>.json with a \"reason\" field, referenced by budgets: <name> in the store config.",
+  "lab": {
+    "mobile": {
+      "performance": { "target": 70, "fail": 50 },
+      "lcp_ms": { "target": 2500, "fail": 4000 },
+      "tbt_ms": { "target": 200, "fail": 600 },
+      "cls": { "target": 0.1, "fail": 0.25 },
+      "total_bytes": { "target": 2097152, "fail": 4194304 }
+    },
+    "desktop": {
+      "performance": { "target": 90, "fail": 70 },
+      "cls": { "target": 0.1, "fail": 0.25 }
+    },
+    "theme_js_bytes": { "target": 102400, "fail": 204800 },
+    "theme_css_bytes": { "target": 61440, "fail": 122880 }
+  },
+  "field": {
+    "lcp_ms": { "target": 2500, "fail": 4000 },
+    "inp_ms": { "target": 200, "fail": 500 },
+    "cls": { "target": 0.1, "fail": 0.25 }
+  }
+}

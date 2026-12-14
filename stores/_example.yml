@@ -1,0 +1,32 @@
+# Copy to stores/<store>.yml (lowercase, dashes). Files starting with "_" are ignored.
+# Secrets are NEVER written here: *_env fields hold the NAME of a variable in .env.
+name: Client X
+domain: client-x.myshopify.com        # the .myshopify.com domain (required for browser checks)
+public_domain: www.client-x.com       # optional: custom domain, used for field data (CrUX)
+theme_type: dawn                      # dawn | horizon | custom  (selects tests/selectors/<type>.json)
+preview_theme_id: 123456789           # theme under test; guard refuses if it is the live theme
+password_env: CLIENT_X_STOREFRONT_PASSWORD   # only if the storefront is password protected
+token_env: CLIENT_X_THEME_TOKEN              # Theme Access token (shptka_...), theme scope only
+local_theme_path: ../client-x-theme   # optional: local git checkout for code/security checks (else the theme is pulled)
+figma_url: https://www.figma.com/design/...
+pages:                                # optional: fixed URLs; anything missing is discovered from sitemap.xml
+  product: /products/test-product-variants
+  product_simple: /products/test-product-simple
+  collection: /collections/all
+  blog_article: /blogs/news/sample
+fallback_products: [test-product-a, test-product-b]
+search_terms: { hit: shirt, miss: zzqqxx-no-results }
+apps: [judge-me, klaviyo]             # installed apps; theme files of unlisted apps are reported as leftovers
+markets: [en-US, fr-FR]
+consent_required: true                # EU/UK traffic: tracking must wait for consent
+checkout_mode: reach_only             # reach_only (live/client store) | full_bogus (dev store only)
+dev_store: false                      # true only for development stores (required for full_bogus)
+budgets: default                      # or budgets/<name>.json with a "reason"
+devices: [mobile, tablet, desktop]    # also: laptop (1024px)
+browsers: [chromium]                  # add firefox, webkit for cross-browser runs
+visual:
+  max_diff_pixel_ratio: 0.02          # agreed tolerance vs approved baseline
+  mask: ['.product-reviews-widget']   # dynamic areas to ignore in visual diffs
+speed:
+  runs: 3
+  compare_live: true

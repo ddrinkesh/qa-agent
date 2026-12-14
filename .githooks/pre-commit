@@ -1,0 +1,3 @@
+#!/bin/sh
+# Block commits that contain secrets (SECURITY.md part A).
+node scripts/security-scan.js --repo || exit 1

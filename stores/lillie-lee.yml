@@ -1,0 +1,12 @@
+# Pilot store (Dawn-based). TODO before browser checks: set domain, preview_theme_id,
+# and the env var names below in .env. Code + security checks already work from the local checkout.
+name: Lillie Lee
+# domain: TODO.myshopify.com
+theme_type: dawn
+# preview_theme_id: TODO
+password_env: LILLIE_LEE_STOREFRONT_PASSWORD
+token_env: LILLIE_LEE_THEME_TOKEN
+local_theme_path: ../lillie-lee
+apps: [okendo, recharge, avada]
+checkout_mode: reach_only
+budgets: default

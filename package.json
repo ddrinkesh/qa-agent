@@ -1,0 +1,37 @@
+{
+  "name": "shopify-qa-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-assisted QA engine for Dynamic Dreamz client Shopify stores",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "qa": "node scripts/run-qa.js",
+    "guard": "node scripts/guard-theme.js",
+    "discover": "node scripts/discover.js",
+    "test:e2e": "playwright test",
+    "speed": "node scripts/lighthouse.js",
+    "security": "node scripts/security-scan.js",
+    "code-review": "node scripts/code-review.js",
+    "theme-check": "node scripts/theme-check.js",
+    "report": "node scripts/build-report.js",
+    "validate-config": "node scripts/validate-config.js",
+    "selftest": "node --test \"scripts/test/**/*.test.js\"",
+    "baseline": "node scripts/approve-baseline.js",
+    "duplicate": "node scripts/duplicate-theme.js",
+    "safe-push": "node scripts/safe-push.js",
+    "pull": "node scripts/pull-theme.js",
+    "secret-scan": "node scripts/security-scan.js --repo",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "selftest:e2e": "node scripts/test/e2e.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "dotenv": "^18.0.10",
+    "js-yaml": "^5.6.0",
+    "lighthouse": "^13.8.0"
+  }
+}

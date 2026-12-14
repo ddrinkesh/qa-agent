@@ -1,0 +1,51 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run qa:*)",
+      "Bash(npm run guard:*)",
+      "Bash(npm run report:*)",
+      "Bash(npm run security:*)",
+      "Bash(npm run code-review:*)",
+      "Bash(npm run theme-check:*)",
+      "Bash(npm run validate-config:*)",
+      "Bash(npm run selftest)",
+      "Bash(node scripts/guard-theme.js:*)",
+      "Bash(node scripts/run-qa.js:*)",
+      "Bash(node scripts/build-report.js:*)",
+      "Bash(node scripts/validate-config.js:*)",
+      "Bash(node scripts/discover.js:*)",
+      "Bash(shopify theme list:*)",
+      "Bash(shopify theme check:*)"
+    ],
+    "ask": [
+      "Bash(node scripts/duplicate-theme.js:*)",
+      "Bash(npm run duplicate:*)",
+      "Bash(node scripts/safe-push.js:*)",
+      "Bash(npm run safe-push:*)",
+      "Bash(npm run baseline:*)",
+      "Bash(node scripts/approve-baseline.js:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./.env)",
+      "Write(./.env)",
+      "Bash(shopify theme publish:*)",
+      "Bash(shopify theme delete:*)",
+      "Bash(shopify theme push:*)",
+      "Bash(printenv:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/guard-bash.js" }]
+      },
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/guard-files.js" }]
+      }
+    ]
+  }
+}

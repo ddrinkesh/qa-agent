@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Run output: may contain customer data in screenshots and session data in traces
+results/
+reports/
+work/
+.qa-state/
+test-results/
+playwright-report/
+
+# Local Claude Code settings
+.claude/settings.local.json

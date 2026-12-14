@@ -1,0 +1,98 @@
+name: QA run
+
+on:
+  workflow_dispatch:
+    inputs:
+      store:
+        description: Store slug (stores/<store>.yml)
+        required: true
+        type: string
+      scope:
+        description: all | functional,design,ux,a11y,seo,speed,code,security
+        required: false
+        default: all
+        type: string
+      theme_id:
+        description: Theme id (default = preview_theme_id from config)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ inputs.store }}
+  cancel-in-progress: false
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Inputs go through env, never straight into scripts (avoids script injection)
+      STORE: ${{ inputs.store }}
+      SCOPE: ${{ inputs.scope }}
+      THEME_ID: ${{ inputs.theme_id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Validate inputs
+        run: |
+          [[ "$STORE" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "invalid store"; exit 1; }
+          [[ "$SCOPE" =~ ^[a-z,]+$ ]] || { echo "invalid scope"; exit 1; }
+          [[ -z "$THEME_ID" || "$THEME_ID" =~ ^[0-9]{6,}$ ]] || { echo "invalid theme id"; exit 1; }
+          test -f "stores/$STORE.yml" || { echo "stores/$STORE.yml not found"; exit 1; }
+
+      - name: Install
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          npm install -g @shopify/cli@latest --ignore-scripts
+
+      - name: Read secret names from store config
+        id: cfg
+        run: |
+          node -e "const y=require('js-yaml');const c=y.load(require('fs').readFileSync('stores/'+process.env.STORE+'.yml','utf8'));const ok=v=>/^[A-Z][A-Z0-9_]*$/.test(v||'');console.log('token_env='+(ok(c.token_env)?c.token_env:''));console.log('password_env='+(ok(c.password_env)?c.password_env:''))" >> "$GITHUB_OUTPUT"
+
+      # GitHub Secrets must use the same names as token_env / password_env in the store config.
+      # Only this store's two secrets are exposed to the job (never toJSON(secrets)).
+      - name: Export store secrets under their configured names
+        env:
+          TOKEN_ENV: ${{ steps.cfg.outputs.token_env }}
+          PASSWORD_ENV: ${{ steps.cfg.outputs.password_env }}
+          TOKEN_VALUE: ${{ steps.cfg.outputs.token_env && secrets[steps.cfg.outputs.token_env] || '' }}
+          PASSWORD_VALUE: ${{ steps.cfg.outputs.password_env && secrets[steps.cfg.outputs.password_env] || '' }}
+        run: |
+          if [ -n "$TOKEN_ENV" ] && [ -n "$TOKEN_VALUE" ]; then printf '%s=%s\n' "$TOKEN_ENV" "$TOKEN_VALUE" >> "$GITHUB_ENV"; fi
+          if [ -n "$PASSWORD_ENV" ] && [ -n "$PASSWORD_VALUE" ]; then printf '%s=%s\n' "$PASSWORD_ENV" "$PASSWORD_VALUE" >> "$GITHUB_ENV"; fi
+
+      - name: Run QA engine
+        env:
+          PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
+        run: |
+          args=(--store "$STORE" --scope "$SCOPE")
+          if [ -n "$THEME_ID" ]; then args+=(--theme "$THEME_ID"); fi
+          node scripts/run-qa.js "${args[@]}"
+
+      - name: Upload report (no traces, no session data)
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: qa-${{ inputs.store }}-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            results/**/report.md
+            results/**/report.json
+            results/**/run.json
+            results/**/urls.json
+            results/**/screenshots/**
+            results/**/raw/speed.json
+            results/**/raw/theme-check.json

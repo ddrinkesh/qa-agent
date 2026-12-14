@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+// Build report.json + report.md (CLAUDE.md report format) from a run directory.
+// The markdown is a DRAFT: Claude triage (agents/triage.md) confirms category and
+// severity, merges causes and writes the final report into reports/.
+//
+//   node scripts/build-report.js --run-dir results/<store>/<run>   (or --store <store> for latest run)
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, die } from './lib/args.js';
+import { loadStore } from './lib/config.js';
+import { finding, readFindingsDir, mergeFindings, areaScore, AREAS, SEVERITIES, SCORE_FORMULA } from './lib/findings.js';
+import { latestRunDir, writeJson } from './lib/state.js';
+import { redact, redactDeep } from './lib/redact.js';
+
+const readJson = (f, fb = null) => {
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  } catch {
+    return fb;
+  }
+};
+
+/** Walk the Playwright JSON report: failures, flaky tests, skipped, totals. */
+export function parsePlaywright(report) {
+  const tests = [];
+  const walk = (suite, trail) => {
+    for (const s of suite.suites || []) walk(s, [...trail, s.title].filter(Boolean));
+    for (const spec of suite.specs || []) {
+      for (const t of spec.tests || []) {
+        const results = t.results || [];
+        const last = results[results.length - 1] || {};
+        const err = results.find((r) => r.error)?.error;
+        tests.push({
+          title: [...trail, spec.title].join(' › '),
+          file: spec.file,
+          line: spec.line,
+          project: t.projectName,
+          status: t.status, // expected | unexpected | flaky | skipped
+          tags: spec.tags || [],
+          duration: results.reduce((s, r) => s + (r.duration || 0), 0),
+          error: err ? redact(String(err.message || '').replace(/\u001b\[[0-9;]*m/g, '')).slice(0, 800) : undefined,
+          attachments: (last.attachments || []).filter((a) => a.path && /png|zip/.test(a.contentType || a.name)).map((a) => ({ name: a.name, path: a.path })),
+          skipReason: last.annotations?.find?.((a) => a.type === 'skip')?.description || (t.annotations || []).find((a) => a.type === 'skip')?.description,
+        });
+      }
+    }
+  };
+  for (const s of report?.suites || []) walk(s, [s.title].filter((x) => x && !x.endsWith('.js')));
+  const count = (st) => tests.filter((t) => t.status === st).length;
+  return { tests, totals: { total: tests.length, passed: count('expected'), failed: count('unexpected'), flaky: count('flaky'), skipped: count('skipped') } };
+}
+
+const AREA_BY_TAG = { '@a11y': 'a11y', '@seo': 'seo', '@design': 'design', '@ux': 'ux', '@security': 'security', '@speed': 'speed' };
+
+export function buildReport(runDir) {
+  const meta = readJson(path.join(runDir, 'run.json'), {});
+  const urls = readJson(path.join(runDir, 'urls.json'), {});
+  const raw = path.join(runDir, 'raw');
+
+  const all = [];
+  // Findings from a first attempt and its retry merge into one issue (same dedupe key).
+  all.push(...readFindingsDir(path.join(raw, 'findings')));
+
+  // Failed / flaky Playwright tests without a recorded finding become findings themselves
+  const pw = parsePlaywright(readJson(path.join(raw, 'playwright.json'), {}));
+  const recordedTests = new Set(all.map((f) => f.test?.split(' › ').pop()).filter(Boolean));
+  for (const t of pw.tests) {
+    if (t.status === 'flaky') {
+      all.push(finding({ source: 'playwright', check: 'flaky-test', area: 'functional', severity: 'low', category: 'flaky', title: `Flaky (passed on retry): ${t.title}`, device: t.project, evidence: t.error, file: t.file, line: t.line }));
+    } else if (t.status === 'unexpected') {
+      const area = AREA_BY_TAG[t.tags.find((x) => AREA_BY_TAG[x])] || 'functional';
+      const visual = /toHaveScreenshot|screenshot/i.test(t.error || '');
+      const missingBaseline = /snapshot doesn.t exist|missing/i.test(t.error || '');
+      if (recordedTests.has(t.title.split(' › ').slice(-1)[0]) && !visual) continue;
+      all.push(
+        finding({
+          source: 'playwright', check: visual ? (missingBaseline ? 'visual-no-baseline' : 'visual-diff') : 'test-failed', area: visual ? 'design' : area,
+          severity: visual ? (missingBaseline ? 'low' : 'medium') : 'high', category: 'needs-human',
+          title: visual ? (missingBaseline ? `No approved baseline: ${t.title}` : `Visual difference vs baseline: ${t.title}`) : `Test failed twice: ${t.title}`,
+          device: t.project, evidence: t.error, screenshot: t.attachments[0]?.path ? path.relative(runDir, t.attachments[0].path) : undefined,
+        }),
+      );
+    }
+  }
+
+  const speed = readJson(path.join(raw, 'speed.json'));
+  if (speed) all.push(...speed.findings);
+  const tc = readJson(path.join(raw, 'theme-check.json'));
+  if (tc) all.push(...tc.findings);
+  const sec = readJson(path.join(raw, 'security.json'), []);
+  all.push(...sec);
+  const cr = readJson(path.join(raw, 'code-review.json'), []);
+  all.push(...cr);
+
+  const issues = mergeFindings(all).map((f, i) => ({ id: `QA-${String(i + 1).padStart(3, '0')}`, ...f, triage: 'pending' }));
+
+  const scores = {};
+  for (const area of AREAS) {
+    const inArea = issues.filter((f) => f.area === area);
+    const ran = (meta.scopes || AREAS).includes(area);
+    scores[area] = ran ? areaScore(inArea) : null;
+  }
+  if (speed?.rows?.length) {
+    const mob = speed.rows.filter((r) => r.device === 'mobile' && r.preview && !r.preview.error).map((r) => r.preview.performance);
+    const s = [...mob].sort((a, b) => a - b);
+    scores.speed = s.length ? s[Math.floor((s.length - 1) / 2)] : scores.speed;
+  }
+  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, issues.filter((f) => f.severity === s).length]));
+
+  const report = redactDeep({
+    store: meta.store,
+    store_name: meta.store_name,
+    theme_id: meta.theme_id,
+    commit: meta.commit || 'n/a',
+    date: meta.started_at,
+    finished_at: meta.finished_at,
+    scopes: meta.scopes,
+    devices: meta.devices,
+    steps: meta.steps,
+    urls: urls.templates,
+    playwright: pw.totals,
+    theme_check: tc?.summary || null,
+    speed: speed ? { rows: speed.rows, field: speed.field, runs: speed.runs } : null,
+    scores,
+    score_formula: SCORE_FORMULA,
+    counts,
+    issues,
+    needs_human: issues.filter((f) => f.category === 'needs-human').map((f) => f.id),
+  });
+  writeJson(path.join(runDir, 'report.json'), report);
+  fs.writeFileSync(path.join(runDir, 'report.md'), renderMarkdown(report, pw));
+  return report;
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const fmtScore = (v) => (v === null || v === undefined ? 'n/a' : String(v));
+
+export function renderMarkdown(r, pw) {
+  const L = [];
+  const date = (r.date || '').slice(0, 10);
+  L.push(`# QA Report — ${r.store} — ${r.theme_id} — ${date} — commit ${r.commit}`);
+  L.push('');
+  L.push('> DRAFT generated by the engine. Categories and severities are hints until Claude triage (agents/triage.md) confirms them.');
+  L.push('');
+  L.push(`**Summary:** Functional ${fmtScore(r.scores.functional)} / Design ${fmtScore(r.scores.design)} / UX ${fmtScore(r.scores.ux)} / A11y ${fmtScore(r.scores.a11y)} / SEO ${fmtScore(r.scores.seo)} / Speed ${fmtScore(r.scores.speed)} / Code ${fmtScore(r.scores.code)} / Security ${fmtScore(r.scores.security)}`);
+  L.push('');
+  L.push(`**Issues:** Critical ${r.counts.critical} · High ${r.counts.high} · Medium ${r.counts.medium} · Low ${r.counts.low}`);
+  L.push('');
+  L.push(`**Run:** scopes ${(r.scopes || []).join(', ')} · devices ${(r.devices || []).join(', ')} · tests ${r.playwright.total} (passed ${r.playwright.passed}, failed ${r.playwright.failed}, flaky ${r.playwright.flaky}, skipped ${r.playwright.skipped})${r.theme_check ? ` · Theme Check errors ${r.theme_check.errors}, warnings ${r.theme_check.warnings}${r.theme_check.new_warnings !== null ? `, new ${r.theme_check.new_warnings}` : ''}` : ''}`);
+  L.push('');
+  if (r.steps) {
+    const failed = Object.entries(r.steps).filter(([, v]) => v.status !== 'ok');
+    if (failed.length) {
+      L.push('**Steps that did not complete:**');
+      for (const [k, v] of failed) L.push(`- ${k}: ${v.status}${v.error ? ` — ${v.error}` : ''}`);
+      L.push('');
+    }
+  }
+
+  if (r.speed?.rows?.length) {
+    L.push('## Page speed (Lighthouse median)');
+    L.push('');
+    L.push('| Template | Device | Score | LCP | TBT | CLS | Live vs preview | Main cause |');
+    L.push('|---|---|---|---|---|---|---|---|');
+    for (const row of r.speed.rows) {
+      const p = row.preview || {};
+      if (p.error) {
+        L.push(`| ${row.template} | ${row.device} | error | | | | | ${p.error} |`);
+        continue;
+      }
+      const cause = p.lcp_element?.selector ? `LCP: \`${p.lcp_element.selector.slice(0, 50)}\`` : p.long_tasks?.[0] ? `JS: ${p.long_tasks[0].url.split('/').pop()} ${p.long_tasks[0].ms} ms` : '';
+      const live = row.live && !row.live.error ? `live ${row.live.performance} (${row.delta.performance >= 0 ? '+' : ''}${row.delta.performance})` : '';
+      L.push(`| ${row.template} | ${row.device} | ${p.performance} | ${(p.lcp_ms / 1000).toFixed(2)} s | ${Math.round(p.tbt_ms)} ms | ${Number(p.cls).toFixed(3)} | ${live} | ${cause} |`);
+    }
+    const field = Object.entries(r.speed.field || {}).filter(([, f]) => f.available);
+    L.push('');
+    L.push(field.length ? `Field data (CrUX p75): ${field.map(([t, f]) => `${t}: ${JSON.stringify(f.url || f.origin)}`).join('; ')}` : 'Field data: not available (no PSI_API_KEY or not enough traffic).');
+    L.push('');
+  }
+
+  L.push('## Issues');
+  L.push('');
+  const big = (f) => ['critical', 'high'].includes(f.severity);
+  // Critical/High in full; Medium/Low code-area findings grouped per check to keep the report readable.
+  const grouped = new Map();
+  for (const f of r.issues) {
+    if (!big(f) && f.area === 'code' && r.issues.filter((x) => x.check === f.check).length > 5) {
+      if (!grouped.has(f.check)) grouped.set(f.check, []);
+      grouped.get(f.check).push(f);
+      continue;
+    }
+    L.push(`### ${f.id} [${cap(f.severity)}] [${f.category}] ${f.title}`);
+    const where = [f.pages?.length ? f.pages.slice(0, 6).join(', ') : null, f.devices?.length ? f.devices.join(', ') : null].filter(Boolean).join(' · ');
+    if (where) L.push(`- **Page + device:** ${where}`);
+    if (f.steps) L.push(`- **Steps:** ${(Array.isArray(f.steps) ? f.steps : [f.steps]).join(' → ')}`);
+    if (f.expected || f.actual) L.push(`- **Expected vs actual:** ${f.expected ?? '—'} vs ${f.actual ?? '—'}`);
+    if (f.file) L.push(`- **Cause:** \`${f.file}${f.line ? `:${f.line}` : ''}\``);
+    else L.push('- **Cause:** unknown (triage)');
+    if (f.evidence) L.push(`- **Evidence:** \`${String(f.evidence).replace(/`/g, "'").replace(/\n/g, ' ⏎ ').slice(0, 400)}\``);
+    if (f.wcag) L.push(`- **WCAG:** ${f.wcag}`);
+    if (f.screenshot) L.push(`- **Screenshot:** ${f.screenshot}`);
+    if (f.fix) L.push(`- **Suggested fix:** ${f.fix}${f.safe_fix ? ' _(safe fix)_' : ''}`);
+    L.push(`- _source: ${f.source} · check: ${f.check}${f.occurrences > 1 ? ` · ${f.occurrences} occurrences` : ''}_`);
+    L.push('');
+  }
+  if (grouped.size) {
+    L.push('### Grouped code findings');
+    L.push('');
+    L.push('| Check | Severity | Count | Examples | Suggested fix |');
+    L.push('|---|---|---|---|---|');
+    for (const [check, list] of grouped) {
+      L.push(`| ${check} | ${list[0].severity} | ${list.length} | ${list.slice(0, 3).map((f) => `\`${f.file}:${f.line}\``).join(', ')} | ${list[0].fix || ''} |`);
+    }
+    L.push('');
+  }
+
+  L.push('## Fixes applied');
+  L.push('');
+  L.push('None (engine run). Fixes are applied only on request, on a duplicate theme, with before → after numbers.');
+  L.push('');
+  L.push('## Needs human');
+  L.push('');
+  const nh = r.issues.filter((f) => f.category === 'needs-human');
+  L.push(nh.length ? nh.map((f) => `- ${f.id} ${f.title}`).join('\n') : 'None.');
+  L.push('');
+  L.push('---');
+  L.push(`Scores: ${r.score_formula}`);
+  if (pw?.tests?.length) {
+    const skipped = pw.tests.filter((t) => t.status === 'skipped' && t.skipReason && !/only$/.test(t.skipReason));
+    if (skipped.length) {
+      L.push('');
+      L.push('Skipped checks (not run, not passed): ' + [...new Set(skipped.map((t) => `${t.title.split(' › ').pop()} — ${t.skipReason}`))].slice(0, 15).join('; '));
+    }
+  }
+  return redact(L.join('\n')) + '\n';
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = parseArgs();
+  let dir = args['run-dir'];
+  if (!dir && args.store) {
+    loadStore(args.store, { scopes: [] });
+    dir = latestRunDir(args.store);
+  }
+  if (!dir || !fs.existsSync(dir)) die('Usage: node scripts/build-report.js --run-dir <dir> | --store <store>');
+  const r = buildReport(path.resolve(dir));
+  console.log(`Report: ${path.join(dir, 'report.md')} — Critical ${r.counts.critical}, High ${r.counts.high}, Medium ${r.counts.medium}, Low ${r.counts.low}`);
+}
