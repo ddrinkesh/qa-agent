@@ -1,10 +1,15 @@
 // QA-CHECKLIST.md §4 Product. Critical path: add to cart.
-import { test, expect, gotoTemplate, firstVisible, snap, cartJson, clearCart, productJson } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, firstVisible, snap, cartJson, clearCart, productJson, isCartPage, pollUntil } from '../support/fixtures.js';
+
+/** Amounts shown in a price text, as digit strings: "$1,234.50 $25" → ["123450", "25"]. */
+const shownAmounts = (text) => (text.match(/\d+(?:[.,\s\u00a0\u202f']\d{3})*(?:[.,]\d{1,2})?/g) || []).map((n) => n.replace(/\D/g, '').replace(/^0+(?=\d)/, ''));
+/** Exact match of a displayed price with a variant price in cents ($25.00 = 2500, or $25 = 25 when whole). */
+const priceShown = (text, cents) => shownAmounts(text).some((d) => d === String(cents) || (cents % 100 === 0 && d === String(cents / 100)));
 
 // Each test has its own browser context, so its own cart.
 
 test('product: variant selection updates URL, price, availability', { tag: ['@functional'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   const { path } = await gotoTemplate(page, qa, 'product');
   const product = await productJson(page, path);
   test.skip(!product || product.variants.length < 2, 'Product has < 2 variants');
@@ -17,20 +22,33 @@ test('product: variant selection updates URL, price, availability', { tag: ['@fu
     return;
   }
   const startUrl = page.url();
-  // Pick a different option value: last radio, or 2nd option of the first select
-  const first = inputs.first();
-  const tag = await first.evaluate((el) => el.tagName.toLowerCase());
-  if (tag === 'select') {
-    const vals = await first.locator('option').evaluateAll((os) => os.map((o) => o.value));
-    await first.selectOption(vals[vals.length - 1]);
-  } else {
-    const target = inputs.nth(n - 1);
+  // Pick a different option value: the first unchecked radio whose value differs from its
+  // group's current selection, or a select with another option (single-value groups are skipped).
+  const pick = await inputs.evaluateAll((els) => {
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (el.tagName === 'SELECT') {
+        const other = [...el.options].find((o) => !o.disabled && o.value !== el.value);
+        if (other) return { i, kind: 'select', value: other.value };
+      } else if (el.type === 'radio' && !el.checked && !el.disabled) {
+        const group = el.name ? els.filter((x) => x.type === 'radio' && x.name === el.name) : [];
+        const current = group.find((x) => x.checked)?.value;
+        if (el.value !== current) return { i, kind: 'radio' };
+      }
+    }
+    return null;
+  });
+  test.skip(!pick, 'Variant picker has no other option value to select');
+  const target = inputs.nth(pick.i);
+  if (pick.kind === 'select') await target.selectOption(pick.value);
+  else {
     const id = await target.getAttribute('id');
     const label = id ? page.locator(`label[for="${id}"]`) : null;
     if (label && (await label.count())) await label.first().click();
     else await target.check({ force: true });
   }
-  await page.waitForTimeout(1500);
+  // Wait for ?variant= to change (up to 5 s) instead of a fixed sleep.
+  await page.waitForURL((u) => u.href !== startUrl && /[?&]variant=\d+/.test(u.href), { timeout: 5000 }).catch(() => {});
   const url = page.url();
   const changed = url !== startUrl && /[?&]variant=\d+/.test(url);
   expect.soft(changed, 'variant change updates ?variant=').toBe(true);
@@ -44,18 +62,18 @@ test('product: variant selection updates URL, price, availability', { tag: ['@fu
     const disabled = await btn.isDisabled();
     if (!v.available && !disabled) qa.record({ check: 'P-soldout-enabled', area: 'functional', severity: 'high', category: 'bug', title: 'Sold-out variant still has an enabled Add to cart button', page: path, evidence: `variant ${v.id}` });
     if (v.available && disabled) qa.record({ check: 'P-available-disabled', area: 'functional', severity: 'critical', category: 'bug', title: 'Available variant has a disabled Add to cart button', page: path, evidence: `variant ${v.id}`, screenshot: await snap(page, qa, 'atc-disabled') });
-    // Price shows the variant price
-    const priceText = (await page.locator(qa.sel('price')).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
-    const digits = priceText.replace(/[^\d]/g, '');
-    const expectCents = String(v.price);
-    if (digits && !digits.includes(expectCents.replace(/0+$/, '')) && !expectCents.includes(digits.replace(/0+$/, ''))) {
+    // Price shows the variant price (exact amount; the theme may re-render it after the URL change)
+    const readPrice = async () => (await page.locator(qa.sel('price')).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+    await pollUntil(async () => priceShown(await readPrice(), v.price), { timeout: 5000 });
+    const priceText = await readPrice();
+    if (/\d/.test(priceText) && !priceShown(priceText, v.price)) {
       qa.record({ check: 'P-variant-price', area: 'functional', severity: 'high', category: 'needs-human', title: 'Displayed price may not match selected variant', page: path, expected: `${v.price} (cents)`, actual: priceText.slice(0, 60) });
     }
   }
 });
 
 test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   await clearCart(page);
   const key = qa.templates.product_simple ? 'product_simple' : 'product';
   const { path } = await gotoTemplate(page, qa, key);
@@ -72,8 +90,11 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
   const addResp = page.waitForResponse((r) => /\/cart\/add(\.js)?/.test(r.url()) && r.request().method() === 'POST', { timeout: 15_000 }).catch(() => null);
   await btn.click();
   const resp = await addResp;
-  await page.waitForTimeout(1500);
-  const after = (await cartJson(page))?.item_count ?? 0;
+  // Wait for the cart to grow (up to 5 s) instead of a fixed sleep.
+  const after = (await pollUntil(async () => {
+    const c = (await cartJson(page))?.item_count ?? 0;
+    return c > before ? c : 0;
+  }, { timeout: 5000 })) || ((await cartJson(page))?.item_count ?? 0);
 
   const ok = after > before;
   if (!ok) {
@@ -86,19 +107,22 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
   expect(after, 'cart count after add to cart').toBeGreaterThan(before);
 
   // UI feedback: drawer / notification / redirect / count bubble
-  const feedback = page.url().includes('/cart') || !!(await firstVisible(page, `${qa.sel('cart_drawer')}, ${qa.sel('cart_notification')}`, { timeout: 2000 })) || !!(await firstVisible(page, qa.sel('cart_count'), { timeout: 1000 }));
+  // Polled for up to 3 s: drawers and notifications open after the add response.
+  const feedback = await pollUntil(async () => isCartPage(page) || !!(await firstVisible(page, `${qa.sel('cart_drawer')}, ${qa.sel('cart_notification')}`, { timeout: 500 })) || !!(await firstVisible(page, qa.sel('cart_count'), { timeout: 500 })), { timeout: 3000 });
   if (!feedback) qa.record({ check: 'P-atc-feedback', area: 'ux', severity: 'high', category: 'bug', title: 'No visible feedback after Add to cart', page: path, screenshot: await snap(page, qa, 'atc-feedback') });
 
   const countEl = await firstVisible(page, qa.sel('cart_count'), { timeout: 1000 });
   if (countEl) {
-    const shown = Number((await countEl.innerText()).replace(/\D/g, ''));
+    const readCount = async () => Number((await countEl.innerText().catch(() => '')).replace(/\D/g, ''));
+    await pollUntil(async () => (await readCount()) === after, { timeout: 3000 });
+    const shown = await readCount();
     if (shown && shown !== after) qa.record({ check: 'P-cart-count', area: 'functional', severity: 'medium', category: 'bug', title: 'Header cart count does not match cart', page: path, expected: String(after), actual: String(shown) });
   }
   await clearCart(page);
 });
 
 test('product: quantity rules, media, structured data', { tag: ['@functional', '@seo'] }, async ({ page, qa }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const { path } = await gotoTemplate(page, qa, 'product');
 
   const qty = await firstVisible(page, qa.sel('quantity_input'));

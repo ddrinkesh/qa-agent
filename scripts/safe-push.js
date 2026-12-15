@@ -33,6 +33,8 @@ if (only.length > 3) die('BLOCKED: more than 3 files. This is a risky fix: propo
 for (const f of only) {
   if (/settings_data\.json$/.test(f)) die('BLOCKED: settings_data.json values are never changed by the agent');
   if (f.includes('*') || f.includes('..')) die(`BLOCKED: wildcards and ".." are not allowed in --only (${f})`);
+  // Other glob characters would let the CLI match more files than listed.
+  if (/[?[\]{}!]/.test(f)) die(`BLOCKED: glob characters (? [ ] { } !) are not allowed in --only (${f})`);
 }
 
 const cfg = loadStore(args.store, { scopes: [] });
@@ -46,7 +48,12 @@ const g = await guard(cfg, themeId);
 if (!g.ok) die(g.message, g.code);
 
 const dir = args.path ? path.resolve(args.path) : workThemeDir(cfg.slug, themeId);
-for (const f of only) if (!fs.existsSync(path.join(dir, f))) die(`BLOCKED: ${f} not found in ${dir}`);
+for (const f of only) {
+  const p = path.join(dir, f);
+  if (!fs.existsSync(p)) die(`BLOCKED: ${f} not found in ${dir}`);
+  // A directory would push everything inside it.
+  if (!fs.statSync(p).isFile()) die(`BLOCKED: ${f} is not a regular file`);
+}
 
 const flags = ['theme', 'push', '--theme', themeId, '--path', dir, '--nodelete', '--no-input', '--json'];
 for (const f of only) flags.push('--only', f);

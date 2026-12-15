@@ -24,18 +24,30 @@ const BROWSERS = {
   webkit: devices['Desktop Safari'],
 };
 
+// Touch devices send a real mobile/tablet user agent: themes and apps that sniff the UA
+// (mobile menus, pop-ups, app widgets) must see a phone or tablet, not desktop Chrome.
+// Firefox has no mobile emulation, so it keeps its desktop UA.
+const TOUCH_UA = {
+  mobile: { chromium: devices['Pixel 7'].userAgent, webkit: devices['iPhone 13'].userAgent },
+  tablet: { chromium: devices['iPad Mini'].userAgent, webkit: devices['iPad Mini'].userAgent },
+};
+
 const wantDevices = (process.env.QA_DEVICES || cfg.devices.join(',')).split(',').filter((d) => DEVICE_PRESETS[d]);
 const wantBrowsers = (process.env.QA_BROWSERS || cfg.browsers.join(',')).split(',').filter((b) => BROWSERS[b]);
+// "Primary" device = the largest one selected. One-device checks (SEO, security, keyboard...)
+// run there, so they still run when desktop is unticked. Desktop selected = same as before.
+const PRIMARY = ['desktop', 'laptop', 'tablet', 'mobile'].find((d) => wantDevices.includes(d));
 
 const projects = [];
 for (const b of wantBrowsers) {
   for (const d of wantDevices) {
     const preset = { ...DEVICE_PRESETS[d] };
     if (b === 'firefox') delete preset.isMobile; // Firefox has no mobile emulation
+    const ua = TOUCH_UA[d]?.[b];
     projects.push({
       name: `${d}-${b}`,
-      use: { ...BROWSERS[b], ...preset, browserName: b },
-      metadata: { device: d, browser: b },
+      use: { ...BROWSERS[b], ...preset, ...(ua ? { userAgent: ua } : {}), browserName: b },
+      metadata: { device: d, browser: b, primary: d === PRIMARY },
     });
   }
 }
@@ -65,6 +77,8 @@ export default defineConfig({
     locale: 'en-US',
     ignoreHTTPSErrors: false,
     actionTimeout: 15_000,
+    // Service worker requests bypass context.route: block them so the safety net sees everything.
+    serviceWorkers: 'block',
     navigationTimeout: 45_000,
   },
   projects,

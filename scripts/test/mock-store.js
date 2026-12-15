@@ -9,6 +9,11 @@ import http from 'node:http';
 
 const PORT = Number(process.argv[2] || 4599);
 const carts = new Map();
+// Theme rendering like Shopify: ?preview_theme_id=<id> shows that theme, otherwise the live one.
+const PREVIEW = { id: 123456789, name: 'QA Preview', role: 'unpublished' };
+const LIVE = { id: 999999999, name: 'Live Dawn', role: 'main' };
+let THEME = LIVE;
+let beaconHits = 0; // analytics beacons that reached the "store" (must stay 0)
 const PRODUCT = {
   id: 1, title: 'Test Tee', handle: 'test-tee', available: true,
   variants: [
@@ -33,7 +38,8 @@ const cartJson = (items) => ({ item_count: items.reduce((s, i) => s + i.quantity
 const layout = (title, body, items = []) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>
 <meta name="description" content="${title} description"><link rel="canonical" href="https://mock.example${'/'}"><link rel="icon" href="data:,">
 <meta property="og:image" content="https://mock.example/og.png">
-<meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>window.Shopify={shop:'mock.myshopify.com',theme:${JSON.stringify(THEME)}};fetch('/api/collect',{method:'POST',body:'{}'}).catch(()=>{});</script></head><body>
 <a class="skip-to-content-link" href="#MainContent">Skip to content</a>
 <header class="header-wrapper"><a class="header__heading-link" href="/">Mock</a>
 <header-drawer><details><summary aria-label="Menu">☰</summary><div id="menu-drawer"><a href="/collections/all">Shop</a></div></details></header-drawer>
@@ -61,6 +67,16 @@ document.getElementById('pf').addEventListener('submit',async e=>{e.preventDefau
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const p = url.pathname;
+  THEME = url.searchParams.get('preview_theme_id') === String(PREVIEW.id) ? PREVIEW : LIVE;
+  if (p === '/api/collect') {
+    beaconHits++;
+    res.writeHead(204);
+    return res.end();
+  }
+  if (p === '/__beacons') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ hits: beaconHits }));
+  }
   const items = cartFor(req, res);
   let body = '';
   for await (const c of req) body += c;

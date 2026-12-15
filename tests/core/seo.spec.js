@@ -4,7 +4,7 @@ import { test, expect, gotoTemplate, snap } from '../support/fixtures.js';
 const TEMPLATES = ['home', 'collection', 'product', 'blog_article', 'page', 'list_collections'];
 
 test('seo: titles, descriptions, canonical, robots meta, structured data', { tag: ['@seo'] }, async ({ page, qa }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const titles = new Map();
   const internal = new Set();
 
@@ -63,11 +63,12 @@ test('seo: titles, descriptions, canonical, robots meta, structured data', { tag
     if (!r || r.status() >= 400) qa.record({ check: 'SEO-broken-link', area: 'seo', severity: 'medium', category: 'content', title: `Internal link returns ${r?.status() ?? 'no response'}`, page: href, evidence: href });
     await page.waitForTimeout(150);
   }
-  expect(checked).toBeGreaterThanOrEqual(0);
+  // Nothing to check means the link sample is empty (no <main> links): a human must look.
+  if (!checked) qa.record({ check: 'SEO-links-unchecked', area: 'seo', severity: 'low', category: 'needs-human', title: 'No internal links found in <main> to check for broken links', page: '/', evidence: `templates visited: ${TEMPLATES.filter((k) => qa.templates[k]).join(', ') || 'none'}` });
 });
 
 test('seo: 404 page is helpful and returns 404', { tag: ['@seo', '@ux'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   const { res, path: p } = await gotoTemplate(page, qa, 'not_found');
   expect.soft(res?.status(), '404 status').toBe(404);
   if (res?.status() !== 404) qa.record({ check: 'SEO-404-status', area: 'seo', severity: 'medium', category: 'needs-human', title: `Missing page returns ${res?.status()} instead of 404`, page: p });

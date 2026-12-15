@@ -19,13 +19,28 @@ export function writeJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
 }
 
+/**
+ * duplicates.json is local state, not proof: an entry counts only if store is a valid slug
+ * and theme_id is a numeric theme id or an agent git/clone work id. Others are ignored.
+ * Exported so the file hook can apply the same rule.
+ */
+export function validDuplicate(d) {
+  return (
+    !!d && typeof d === 'object' &&
+    typeof d.store === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(d.store) &&
+    (typeof d.theme_id === 'string' || typeof d.theme_id === 'number') && /^\d{6,}$|^(git|clone)-[\w-]+$/.test(String(d.theme_id))
+  );
+}
+
 /** Themes this agent created by duplicating: the only themes the fixer may write to. */
 export function listDuplicates(store) {
-  return readJson(DUP_FILE, []).filter((d) => !store || d.store === store);
+  const all = readJson(DUP_FILE, []);
+  return (Array.isArray(all) ? all : []).filter(validDuplicate).filter((d) => !store || d.store === store);
 }
 
 export function registerDuplicate(entry) {
-  const all = readJson(DUP_FILE, []);
+  const read = readJson(DUP_FILE, []);
+  const all = Array.isArray(read) ? read : [];
   all.push({ ...entry, created_at: new Date().toISOString() });
   writeJson(DUP_FILE, all);
 }

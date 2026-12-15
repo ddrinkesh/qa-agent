@@ -56,12 +56,22 @@ export function appendFindings(file, list) {
 }
 
 export function readFindingsDir(dir) {
-  if (!fs.existsSync(dir)) return [];
   const out = [];
+  // Lines that are not a JSON object (e.g. truncated by a killed worker) are skipped, not fatal.
+  // The count is kept on the returned array as `badLines` so the report can mention it.
+  out.badLines = 0;
+  if (!fs.existsSync(dir)) return out;
   for (const f of fs.readdirSync(dir)) {
     if (!f.endsWith('.jsonl')) continue;
     for (const line of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) {
-      if (line.trim()) out.push(JSON.parse(line));
+      if (!line.trim()) continue;
+      try {
+        const v = JSON.parse(line);
+        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v);
+        else out.badLines++;
+      } catch {
+        out.badLines++;
+      }
     }
   }
   return out;

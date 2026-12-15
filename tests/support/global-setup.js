@@ -10,7 +10,7 @@ import { discover } from '../../scripts/discover.js';
 export default async function globalSetup() {
   const cfg = loadStore(process.env.QA_STORE, { scopes: ['functional'] });
   const runDir = process.env.QA_RUN_DIR;
-  const themeId = process.env.QA_THEME_ID || String(cfg.preview_theme_id);
+  const themeId = process.env.QA_THEME_ID || (cfg.preview_theme_id ? String(cfg.preview_theme_id) : '');
   cfg.preview_theme_id = themeId;
   fs.mkdirSync(path.join(runDir, 'raw', 'findings'), { recursive: true });
 

@@ -2,7 +2,7 @@
 import { test, expect, gotoTemplate, snap } from '../support/fixtures.js';
 
 test('home: hero not lazy, videos muted, sliders usable', { tag: ['@functional', '@speed'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   await gotoTemplate(page, qa, 'home');
 
   const hero = await page.evaluate(() => {

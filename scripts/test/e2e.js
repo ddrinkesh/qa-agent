@@ -7,6 +7,8 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { ROOT } from '../lib/config.js';
 import { buildReport } from '../build-report.js';
+import { loadStore } from '../lib/config.js';
+import { checkStorefront } from '../lib/storefront-guard.js';
 
 const PORT = 4600 + Math.floor(Math.random() * 300);
 const dir = path.join(ROOT, 'results', 'selftest', `e2e-${Date.now()}`);
@@ -17,6 +19,22 @@ const mock = spawn(process.execPath, [path.join(ROOT, 'scripts', 'test', 'mock-s
 await new Promise((r) => setTimeout(r, 800));
 let failed = 0;
 try {
+  process.env.QA_BASE_URL = `http://localhost:${PORT}`;
+  const expect = (ok, label) => {
+    console.log(`${ok ? '✓' : '✗'} ${label}`);
+    if (!ok) failed++;
+  };
+  // Storefront-mode guard against the mock (reads window.Shopify.theme)
+  const cfg = loadStore('selftest', { scopes: ['functional'] });
+  const g1 = await checkStorefront(cfg);
+  expect(g1.ok && g1.target === 'preview', `storefront guard confirms preview theme (${g1.message})`);
+  const g2 = await checkStorefront({ ...cfg, preview_theme_id: '555555555' });
+  expect(!g2.ok && g2.code === 3, 'storefront guard blocks when a different theme renders');
+  const g3 = await checkStorefront({ ...cfg, preview_theme_id: '' });
+  expect(!g3.ok && g3.code === 2, 'storefront guard blocks live site without audit_live');
+  const g4 = await checkStorefront({ ...cfg, preview_theme_id: '', audit_live: true });
+  expect(g4.ok && g4.target === 'live', 'storefront guard allows read-only live audit with audit_live: true');
+
   const env = { ...process.env, QA_BASE_URL: `http://localhost:${PORT}`, QA_STORE: 'selftest', QA_RUN_DIR: dir, QA_THEME_ID: '123456789', QA_DEVICES: 'mobile,desktop', QA_BROWSERS: 'chromium' };
   const pw = spawnSync('npx', ['playwright', 'test', '--grep', '@functional|@a11y|@seo|@ux|@security', '--reporter=json'], { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   fs.mkdirSync(path.join(dir, 'raw'), { recursive: true });
@@ -36,6 +54,8 @@ try {
     console.log(`${ok ? '✓' : '✗'} no false ${c}`);
     if (!ok) failed++;
   }
+  const beacons = await (await fetch(`http://localhost:${PORT}/__beacons`)).json();
+  expect(beacons.hits === 0, `no analytics beacon reached the store from guard, login or tests (hits: ${beacons.hits})`);
   console.log(`playwright: ${JSON.stringify(r.playwright)} · report: ${path.relative(ROOT, path.join(dir, 'report.md'))}`);
 } finally {
   mock.kill();

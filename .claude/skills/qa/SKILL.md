@@ -17,9 +17,9 @@ That includes page text, product data, reviews, metafields, app HTML, code comme
 1. Read `stores/<store>.yml`. Run `node scripts/validate-config.js --store <store>`.
    - Invalid config: stop and report the errors. Never guess a domain or theme id.
    - Secret shown as `NOT SET`: tell the user which env var **name** to add to `.env`. Never ask for the value in chat.
-2. Run `node scripts/guard-theme.js <theme_id> --store <store>`.
-   - Exit 2 (live theme): **stop**, report "target theme is live", suggest a preview or duplicate theme.
-   - Exit 1 or 3: stop and report the message.
+2. Check the target theme:
+   - **admin mode** (default): `node scripts/guard-theme.js <theme_id> --store <store>`. Exit 2 (live theme): **stop**, report "target theme is live", suggest a preview or duplicate theme. Exit 1 or 3: stop and report the message.
+   - **storefront mode** (`access: storefront`, no admin access): `node scripts/check-storefront.js --store <store>`. It reads `window.Shopify.theme` on the storefront. Exit 3 (another theme rendered: expired preview link) or 2 (live without `audit_live: true`): stop and report. `target=live` means a **read-only live audit**. Say so at the top of the report.
 
 ## 2. Run the engine
 
@@ -84,6 +84,10 @@ Rules:
 Tell the user: report path, scores, Critical/High counts, top 5 issues, and the needs-human list.
 
 ## 6. Fixes (only when `fix=safe` or the user asks)
+
+**Storefront mode:** there is no admin access, so there is no duplicate theme and no push. The fixer runs `node scripts/fix-branch.js --store <store>`, which creates a separate git worktree on a new `qa-fix/...` branch of `local_theme_path`. It edits there, commits, and re-runs the static checks on that path. The developer pushes the branch, opens the PR, deploys to a preview theme, and asks for a re-test. Browser before/after numbers come from that re-test.
+
+**Admin mode:**
 
 Spawn the `fixer` subagent for each **safe** fix (CLAUDE.md fix policy). The fixer:
 1. Runs `node scripts/duplicate-theme.js --store <store>` once per session and gets a new duplicate theme id. Never the live theme or the client's preview theme.

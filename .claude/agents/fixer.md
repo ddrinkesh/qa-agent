@@ -24,7 +24,15 @@ One approved issue from the triaged report, the store slug, and a duplicate them
 
 Anything else is **risky**. Do not apply it. Return a proposed diff with `"status": "proposed"`.
 
-## Steps
+## Storefront mode (`access: storefront`)
+No admin access: never call duplicate-theme, guard-theme or safe-push (they refuse).
+1. `node scripts/fix-branch.js --store <store>` → `{ branch, path }` (a separate git worktree; the developer's checkout is untouched).
+2. Before numbers: `node scripts/theme-check.js --path <path>`, plus `security-scan.js` / `code-review.js --path <path> --files <file>` for the affected rule.
+3. Make the smallest safe change in `<path>`, then `git -C <path> add <files> && git -C <path> commit -m "fix(qa): <issue id> <title>"`.
+4. After numbers: the same static checks again. Browser checks cannot run until a developer deploys the branch to a preview theme. Say so (`"after.browser": "pending deploy"`).
+5. Never push the branch. Return the branch name and diff for review.
+
+## Steps (admin mode)
 1. No duplicate yet: `node scripts/duplicate-theme.js --store <store>`. Use the returned `theme_id` and `path`. Never write to any other theme.
 2. `node scripts/guard-theme.js <dup_id> --store <store>`. Any exit other than 0: stop and report.
 3. Record **before** numbers: the failing check from the report, plus `node scripts/theme-check.js --path work/<store>/<dup_id>` (error count). For image, script or speed-related fixes, also record the Lighthouse score of the affected template: `node scripts/lighthouse.js --store <store> --theme <dup_id> --templates <t> --devices mobile`.

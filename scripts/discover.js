@@ -37,11 +37,23 @@ export async function discover(cfg, get) {
     notes.push(`sitemap.xml failed: ${e.message}`);
   }
   // Primary-locale sitemaps only (no /fr/sitemap_...)
-  const pick = (kind) => sitemaps.filter((s) => new RegExp(`/sitemap_${kind}_\\d`).test(s) && !/\/[a-z]{2}(-[a-z]{2})?\/sitemap_/i.test(new URL(s).pathname));
+  // Sitemap content is store data: a malformed <loc> or a failing fetch skips that item only.
+  const pathnameOf = (u) => {
+    try {
+      return new URL(u).pathname;
+    } catch {
+      return null;
+    }
+  };
+  const pick = (kind) => sitemaps.filter((s) => new RegExp(`/sitemap_${kind}_\\d`).test(s) && pathnameOf(s) !== null && !/\/[a-z]{2}(-[a-z]{2})?\/sitemap_/i.test(pathnameOf(s)));
   const firstUrls = async (kind, n = 10) => {
     for (const sm of pick(kind)) {
-      const r = await get(toPath(sm));
-      if (r.status === 200) return locs(r.text).map(toPath).filter((p) => !/\.(jpe?g|png|webp|gif)$/i.test(p)).slice(0, n);
+      try {
+        const r = await get(toPath(sm));
+        if (r.status === 200) return locs(r.text).map(toPath).filter((p) => p.startsWith('/') && !/\.(jpe?g|png|webp|gif)$/i.test(p)).slice(0, n);
+      } catch (e) {
+        notes.push(`sitemap ${kind} failed: ${String(e.message).slice(0, 120)}`);
+      }
     }
     return [];
   };

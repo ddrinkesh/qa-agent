@@ -4,6 +4,10 @@
 // - never edit settings_data.json (fix policy "Never")
 // - theme edits only inside work/<store>/<duplicate_theme_id>/ (rule 1: fixes on a duplicate)
 // - never write secrets into files
+// - dashboard sandbox: when the dashboard runs Claude headless it sets QA_EDIT_ROOT (the only
+//   folder Claude may change) and QA_READ_ROOTS (the only folders it may read, ':'-separated).
+//   Store text reaches those prompts, so a prompt injection must not be able to edit the
+//   agent's own scripts or the clone's .git/ (hooks, config), or read login state.
 import fs from 'node:fs';
 import path from 'node:path';
 import { SECRET_PATTERNS } from '../lib/redact.js';
@@ -13,24 +17,51 @@ const THEME_DIR = /(^|\/)(layout|sections|snippets|blocks|templates|assets|confi
 
 function registeredDuplicates() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(ROOT, '.qa-state', 'duplicates.json'), 'utf8')).map((d) => path.join(ROOT, 'work', d.store, String(d.theme_id)) + path.sep);
+    // Only well-formed entries count: a store like "../.." would otherwise unlock any folder.
+    return JSON.parse(fs.readFileSync(path.join(ROOT, '.qa-state', 'duplicates.json'), 'utf8'))
+      .filter((d) => /^[a-z0-9][a-z0-9-]*$/.test(String(d?.store)) && /^\d{6,}$|^(git|clone)-[\w-]+$/.test(String(d?.theme_id)))
+      .map((d) => path.join(ROOT, 'work', d.store, String(d.theme_id)) + path.sep);
   } catch {
     return [];
   }
 }
 
-export function check(tool, input) {
+const inside = (abs, dir) => abs === dir || abs.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+
+/** Extra limits for headless runs started by the dashboard (see QA_EDIT_ROOT above). */
+function sandbox(tool, abs, env) {
+  const reading = ['Read', 'Grep', 'Glob'].includes(tool);
+  if (reading) {
+    if (!env.QA_READ_ROOTS) return null;
+    const roots = env.QA_READ_ROOTS.split(':').filter(Boolean).map((r) => path.resolve(r));
+    if (!abs) return 'Dashboard sandbox: give Grep/Glob a path inside the theme clone or the run folder.';
+    return roots.some((r) => inside(abs, r)) ? null : `Dashboard sandbox: reading is limited to ${roots.join(', ')}.`;
+  }
+  if (!env.QA_EDIT_ROOT) return null;
+  const root = path.resolve(env.QA_EDIT_ROOT);
+  if (!abs || !inside(abs, root)) return `Dashboard sandbox: edit only files inside ${root}.`;
+  if (path.relative(root, abs).split(path.sep).includes('.git')) return 'Dashboard sandbox: never edit .git/ (hooks and config run code).';
+  return null;
+}
+
+export function check(tool, input, env = process.env) {
   const file = input?.file_path || input?.notebook_path || input?.path;
+  const abs0 = file ? path.resolve(file) : null;
+  const boxed = sandbox(tool, abs0, env);
+  if (boxed) return boxed;
   if (!file) return null;
-  const abs = path.resolve(file);
+  const abs = abs0;
   const base = path.basename(abs);
 
   if (/^\.env(\..+)?$/.test(base) && base !== '.env.example') return 'Rule 3: .env holds secrets; never read or write it from the agent.';
-  if (tool === 'Read') return null;
+  if (['Read', 'Grep', 'Glob'].includes(tool)) return null;
 
   if (base === 'settings_data.json') return 'Fix policy: settings_data.json values are never changed by the agent.';
 
-  const content = [input.content, input.new_string, ...(input.edits || []).map((e) => e.new_string)].filter(Boolean).join('\n');
+  // .qa-state/ is the agent's trust anchor (registered duplicates, logins): only scripts write it.
+  if (abs.startsWith(path.join(ROOT, '.qa-state') + path.sep)) return 'Rule 1: .qa-state/ is written only by the agent scripts, never edited directly.';
+
+  const content = [input.content, input.new_string, input.new_source, ...(input.edits || []).map((e) => e.new_string)].filter(Boolean).join('\n');
   for (const { id, re } of SECRET_PATTERNS) {
     re.lastIndex = 0;
     if (re.test(content)) return `Rule 3: content contains a secret (${id}). Reference an env var name instead.`;
@@ -38,7 +69,8 @@ export function check(tool, input) {
 
   const insideRepo = abs.startsWith(ROOT + path.sep);
   const rel = insideRepo ? path.relative(ROOT, abs) : abs;
-  const looksLikeTheme = THEME_DIR.test(rel) && /\.(liquid|json|js|css|scss|svg)$/.test(base);
+  // Any file in a theme folder counts (images and fonts too), not only code files.
+  const looksLikeTheme = THEME_DIR.test(rel);
   if (looksLikeTheme && !(insideRepo && rel.startsWith('tests' + path.sep))) {
     const dups = registeredDuplicates();
     if (!dups.some((d) => abs.startsWith(d))) {

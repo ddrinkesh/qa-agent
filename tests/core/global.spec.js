@@ -66,7 +66,7 @@ for (const key of TEMPLATES) {
 }
 
 test('global: header, logo, menu, footer', { tag: ['@functional'] }, async ({ page, qa }) => {
-  test.skip(qa.device === 'laptop', 'covered by desktop + tablet');
+  test.skip(qa.device === 'laptop' && !qa.isPrimary, 'covered by desktop + tablet');
   await gotoTemplate(page, qa, 'home');
 
   const logo = await firstVisible(page, qa.sel('logo_link'));
@@ -112,11 +112,12 @@ test('global: header, logo, menu, footer', { tag: ['@functional'] }, async ({ pa
 });
 
 test('global: newsletter form validates (no submit on live)', { tag: ['@functional', '@ux'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   await gotoTemplate(page, qa, 'home');
   const form = await firstVisible(page, qa.sel('newsletter_form'));
   test.skip(!form, 'No newsletter form found');
   const email = form.locator('input[type="email"], input[name*="email"]').first();
+  test.skip(!(await email.count()), 'Newsletter form has no email input');
   await email.fill('not-an-email');
   const valid = await email.evaluate((el) => el.checkValidity());
   if (valid) qa.record({ check: 'G-newsletter-validation', area: 'ux', severity: 'low', category: 'bug', title: 'Newsletter email field accepts an invalid address', page: '/', fix: 'Use type="email" and required.' });
@@ -125,7 +126,7 @@ test('global: newsletter form validates (no submit on live)', { tag: ['@function
 });
 
 test('global: localization selectors', { tag: ['@functional'] }, async ({ page, qa }) => {
-  test.skip(qa.device !== 'desktop' || (qa.cfg.markets || []).length < 2, 'desktop, multi-market stores only');
+  test.skip(!qa.isPrimary || (qa.cfg.markets || []).length < 2, 'largest device, multi-market stores only');
   await gotoTemplate(page, qa, 'home');
   const form = await firstVisible(page, qa.sel('localization'));
   if (!form) qa.record({ check: 'G-localization', area: 'functional', severity: 'high', category: 'needs-human', title: 'Store has several markets but no country/language selector found', page: '/' });

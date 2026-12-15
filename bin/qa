@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Start the Shopify QA dashboard and open it in the browser.
+#   qa            office network (HTTPS, team logins)
+#   qa --local    this PC only, no login
+# Installs missing dependencies on first use. Safe to run twice: if the dashboard
+# is already running, it only opens the browser.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+cd "$HERE"
+PORT="${QA_DASHBOARD_PORT:-4317}"
+SCHEME=https
+for a in "$@"; do [ "$a" = "--local" ] && SCHEME=http; done
+URL="$SCHEME://localhost:$PORT/"
+
+open_url() { (xdg-open "$1" >/dev/null 2>&1 || open "$1" >/dev/null 2>&1 || echo "Open $1 in your browser") & }
+
+if curl -sk --max-time 2 "$URL/api/me" >/dev/null 2>&1; then
+  echo "Narad (QA dashboard) is already running: $URL"
+  open_url "$URL"
+  sleep 1
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js is not installed. Install Node.js 20 or newer, then run qa again." >&2
+  read -rp "Press Enter to close." _ || true
+  exit 1
+fi
+
+if [ ! -d node_modules ]; then
+  echo "First start: installing dependencies (one time, a few minutes)…"
+  npm install --no-audit --no-fund
+fi
+if ! node -e "const fs=require('fs');const {chromium}=require('@playwright/test');process.exit(fs.existsSync(chromium.executablePath())?0:1)" 2>/dev/null; then
+  echo "Installing the test browser (one time)…"
+  npx playwright install chromium
+fi
+
+exec node scripts/dashboard/server.js "$@" --open

@@ -5,7 +5,7 @@ const handlesOnPage = (page) =>
   page.$$eval('main a[href*="/products/"]', (as) => [...new Set(as.map((a) => (a.getAttribute('href').match(/\/products\/([^/?#]+)/) || [])[1]).filter(Boolean))]);
 
 test('collection: cards, sort, filters, pagination', { tag: ['@functional'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   const { path } = await gotoTemplate(page, qa, 'collection');
 
   const handles = await handlesOnPage(page);
@@ -39,7 +39,7 @@ test('collection: cards, sort, filters, pagination', { tag: ['@functional'] }, a
   }
 
   // Filters (Search & Discovery): first checkbox
-  if (qa.device === 'desktop') {
+  if (qa.isPrimary) {
     const filter = page.locator(`${qa.sel('facets_form')} input[type="checkbox"]:not([disabled])`).first();
     if (await filter.count()) {
       const label = await filter.evaluate((el) => (el.closest('label') || document.querySelector(`label[for="${el.id}"]`))?.textContent?.trim().slice(0, 40));
@@ -74,7 +74,7 @@ test('collection: cards, sort, filters, pagination', { tag: ['@functional'] }, a
 });
 
 test('collection: empty filter / no results state', { tag: ['@ux'] }, async ({ page, qa }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const p = qa.templates.collection;
   test.skip(!p, 'no collection');
   await page.goto(qa.url(`${p}${p.includes('?') ? '&' : '?'}filter.v.price.gte=99999999`));

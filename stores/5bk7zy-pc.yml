@@ -1,0 +1,14 @@
+# Created by the QA dashboard on 2026-12-15 from git@github.com:Shopify-DD-Team/exclusive-marine.git
+# Review and extend (pages, apps, markets, figma_url). Secrets go in .env, never here.
+name: 5bk7zy-pc
+access: admin
+domain: 5bk7zy-pc.myshopify.com
+theme_type: custom
+# preview_theme_id is set per session: the Shopify CLI development theme
+password_env: STORE_5BK7ZY_PC_STOREFRONT_PASSWORD  # only if the storefront is password protected
+token_env: STORE_5BK7ZY_PC_THEME_TOKEN             # optional Theme Access token; else the shopify CLI login is used
+apps: []
+checkout_mode: reach_only
+dev_store: false
+budgets: default
+devices: [mobile, desktop]

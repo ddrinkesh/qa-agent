@@ -79,7 +79,13 @@ jobs:
         run: |
           args=(--store "$STORE" --scope "$SCOPE")
           if [ -n "$THEME_ID" ]; then args+=(--theme "$THEME_ID"); fi
+          set +e
           node scripts/run-qa.js "${args[@]}"
+          code=$?
+          set -e
+          # 3 = report written but some steps failed: fail the job; the upload step below still runs (always()).
+          if [ "$code" -eq 3 ]; then echo "::error::QA run incomplete: one or more steps failed (see run.json in the report artifact)"; fi
+          exit "$code"
 
       - name: Upload report (no traces, no session data)
         if: always()

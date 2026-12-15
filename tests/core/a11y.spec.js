@@ -11,7 +11,7 @@ const LEVEL_A = /wcag2a$|wcag21a$|wcag22a$/;
 
 for (const key of TEMPLATES) {
   test(`a11y: axe ${key}`, { tag: ['@a11y'] }, async ({ page, qa }) => {
-    test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+    test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
     const { path: p } = await gotoTemplate(page, qa, key);
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -24,7 +24,8 @@ for (const key of TEMPLATES) {
 
     for (const v of results.violations) {
       const levelA = v.tags.some((t) => LEVEL_A.test(t));
-      const sev = levelA && ['critical', 'serious'].includes(v.impact) ? 'high' : IMPACT[v.impact] || 'medium';
+      // Level A = High whatever axe's impact says; AA follows the impact mapping.
+      const sev = levelA ? 'high' : IMPACT[v.impact] || 'medium';
       const targets = v.nodes.slice(0, 5).map((n) => n.target.join(' '));
       const thirdParty = v.nodes.every((n) => /shopify-app|app-block|jdgm|okendo|klaviyo|yotpo|loox|rebuy|privy|shopify-pc__|#shopify-section-.*__app/i.test(n.html + n.target.join(' ')));
       qa.record({
@@ -53,10 +54,17 @@ for (const key of TEMPLATES) {
 }
 
 test('a11y: keyboard focus visible and not lost', { tag: ['@a11y'] }, async ({ page, qa }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   for (const key of ['home', 'product']) {
     const { path: p } = await gotoTemplate(page, qa, key);
-    await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => {});
+    // Start tabbing from the top of the document. A click at (1,1) could hit a link.
+    await page.evaluate(() => {
+      const b = document.body;
+      const had = b.hasAttribute('tabindex');
+      if (!had) b.setAttribute('tabindex', '-1');
+      b.focus();
+      if (!had) b.removeAttribute('tabindex');
+    });
     const noFocusStyle = [];
     let lostFocus = 0;
     for (let i = 0; i < 25; i++) {

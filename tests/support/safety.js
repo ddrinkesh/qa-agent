@@ -1,0 +1,88 @@
+// Safety net decision for every browser request (CLAUDE.md hard rules 2 and 3).
+// Pure function, no Playwright import, so scripts/test can check it offline.
+import { isBeacon } from '../../scripts/lib/tracking.js';
+
+// Requests that would place orders, charge cards, send emails or create records.
+// Blocked on every store unless it is a dev store (CLAUDE.md hard rule 2).
+// 'WRITE' = any method except GET/HEAD/OPTIONS.
+export const DANGEROUS = [
+  { method: 'POST', re: /\/contact(\?|#|$)/, why: 'contact/newsletter form submit (sends email / creates customer)' },
+  // /account, /account/login, /account/register, /account/recover, /account/addresses, /account/addresses/<id>
+  { method: 'POST', re: /\/account(\/(login|register|recover|reset|activate)(\/[^?#]*)?|\/addresses(\/\d+)?)?\/?(\?|#|$)/, why: 'customer account write / login' },
+  { method: 'POST', re: /\/checkouts?\//, why: 'checkout write' },
+  { method: 'POST', re: /\/wallets\//, why: 'wallet payment' },
+  { method: 'ANY', re: /(deposit\.shopifycs\.com|checkout\.pci\.shopifyinc\.com|pay\.shopify\.com)/, why: 'payment / card vault' },
+  { method: 'POST', re: /\/comments(\?|$)/, why: 'blog comment' },
+  // Third-party email / SMS signup and review apps: a submit sends real emails or publishes a review.
+  { method: 'WRITE', re: /^https?:\/\/(a\.klaviyo\.com|manage\.kmail-lists\.com)\//, why: 'Klaviyo signup / profile write' },
+  { method: 'WRITE', re: /^https?:\/\/([\w-]+\.)*judge\.me\//, why: 'Judge.me review write' },
+  { method: 'WRITE', re: /^https?:\/\/([\w-]+\.)*omnisend\.com\//, why: 'Omnisend signup / profile write' },
+];
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+// Optional market/locale prefix, e.g. /en-ca/cart/add.js
+const LOCALE = '(\\/[a-z]{2}(-[a-z]{2,4})?)?';
+// Non-GET requests allowed on the store's own domain when it is not a dev store.
+// Cart writes stay on a throwaway cart; search and password only read.
+const ALLOWED_WRITES = [
+  new RegExp(`^${LOCALE}\\/cart(\\/[\\w.-]*)?$`, 'i'), // /cart (checkout button form), /cart/add(.js), change, update, clear
+  new RegExp(`^${LOCALE}\\/search(\\/[\\w.-]*)?$`, 'i'), // /search, /search/suggest(.json)
+  /^\/password\/?$/i,
+];
+// Storefront API endpoint: queries are reads (allowed), mutations are writes.
+const STOREFRONT_API = /^\/api\/([\w-]+\/)?graphql(\.json)?$/i;
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** Hostnames that serve this store (the safety allowlist applies to them). */
+export function storeHosts(cfg, baseUrl) {
+  return new Set([cfg.domain, cfg.public_domain, hostOf(baseUrl || '')].filter(Boolean));
+}
+
+/**
+ * Decide what to do with one request.
+ * @returns {{action: 'continue'|'beacon'|'block', why?: string}}
+ */
+export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts }) {
+  method = String(method || 'GET').toUpperCase();
+  // Analytics beacons: always aborted so QA traffic never reaches client analytics.
+  if (cfg.tracking_beacons !== 'allow' && isBeacon(url)) return { action: 'beacon' };
+  if (isDevStore) return { action: 'continue' };
+  // Beacons the store config allows (tracking_beacons: allow) keep working.
+  if (isBeacon(url)) return { action: 'continue' };
+
+  const write = !READ_METHODS.has(method);
+  const hit = DANGEROUS.find((d) => (d.method === 'ANY' || d.method === method || (d.method === 'WRITE' && write)) && d.re.test(url));
+  if (hit) return { action: 'block', why: hit.why };
+  if (!write) return { action: 'continue' };
+
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return { action: 'block', why: 'unparseable URL on a write request' };
+  }
+  const h = u.hostname;
+  // Storefront API: block mutations (customerCreate, checkout*, cart* via API ...), allow queries.
+  if (STOREFRONT_API.test(u.pathname) && (hosts.has(h) || h.endsWith('.myshopify.com'))) {
+    return /\bmutation\b/.test(String(postData || '')) ? { action: 'block', why: 'Storefront API mutation' } : { action: 'continue' };
+  }
+  // Store's own domain: allowlist only. Anything else (forms, app proxies, localization,
+  // customer account, unknown endpoints) is aborted.
+  if (hosts.has(h) || h.endsWith('.myshopify.com')) {
+    if (ALLOWED_WRITES.some((re) => re.test(u.pathname))) return { action: 'continue' };
+    return { action: 'block', why: 'write request to the store outside the QA allowlist (cart, search, password)' };
+  }
+  // Other Shopify hosts (customer accounts, Shop Pay, shop.app): never written to from QA.
+  if (/(^|\.)(shopify\.com|shop\.app|shopifysvc\.com)$/.test(h)) return { action: 'block', why: 'write request to a Shopify service outside the store' };
+  // Third-party hosts: page-load app traffic is left alone (blocking it would break app widgets
+  // and create false findings); email signup and review writes are blocked by DANGEROUS above.
+  if (/subscri(be|ption)|sign-?up|newsletter|opt-?in/i.test(u.pathname)) return { action: 'block', why: 'third-party email signup' };
+  return { action: 'continue' };
+}

@@ -1,7 +1,7 @@
 // QA-CHECKLIST.md §6 full checkout. DEV STORES ONLY with the Bogus Gateway.
 // Runs only when the store config has dev_store: true AND checkout_mode: full_bogus
 // (config validation refuses full_bogus without dev_store). CLAUDE.md hard rule 2.
-import { test, expect, firstVisible, snap, clearCart, productJson } from '../support/fixtures.js';
+import { test, expect, firstVisible, snap, clearCart, productJson, pollUntil } from '../support/fixtures.js';
 
 const ADDRESS = { email: 'qa-bot@example.com', firstName: 'QA', lastName: 'Test', address1: '150 Elgin St', city: 'Ottawa', postalCode: 'K2P 1L4', phone: '' };
 
@@ -22,7 +22,7 @@ for (const card of [
 ]) {
   test(`checkout (bogus gateway): card ${card.number} → ${card.outcome}`, { tag: ['@checkout'] }, async ({ page, qa }) => {
     test.skip(!(qa.cfg.dev_store === true && qa.cfg.checkout_mode === 'full_bogus'), 'Full checkout only on dev stores with checkout_mode: full_bogus');
-    test.skip(qa.device !== 'desktop', 'desktop only');
+    test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
     test.setTimeout(180_000);
 
     await clearCart(page);
@@ -58,9 +58,9 @@ for (const card of [
       if (!ok) qa.record({ check: 'X-bogus-success', area: 'functional', severity: 'critical', category: 'needs-human', title: 'Bogus card 1 did not reach the order status page', page: '/checkout', actual: page.url(), screenshot: await snap(page, qa, 'bogus-1') });
       expect(ok, 'order status page').toBe(true);
     } else {
-      await page.waitForTimeout(8000);
-      const text = await page.locator('body').innerText();
-      const showsError = /declined|error|couldn.t be processed|try again|failed/i.test(text) && !/thank[-_]?you/.test(page.url());
+      // Wait up to 15 s for the payment error (was a fixed 8 s sleep).
+      const errorShown = async () => /declined|error|couldn.t be processed|try again|failed/i.test(await page.locator('body').innerText().catch(() => '')) && !/thank[-_]?you/.test(page.url());
+      const showsError = await pollUntil(errorShown, { timeout: 15_000, interval: 500 });
       if (!showsError) qa.record({ check: 'X-bogus-failure', area: 'functional', severity: 'high', category: 'needs-human', title: 'Bogus card 2 did not show a payment error', page: '/checkout', actual: page.url(), screenshot: await snap(page, qa, 'bogus-2') });
       expect(showsError, 'payment error shown').toBe(true);
     }

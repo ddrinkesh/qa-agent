@@ -1,6 +1,7 @@
 # Mock store for the engine end-to-end self-test (npm run selftest:e2e).
 # Not a real store: QA_BASE_URL points the engine at scripts/test/mock-store.js.
 name: Selftest mock
+access: storefront
 domain: qa-selftest-mock.myshopify.com
 theme_type: dawn
 preview_theme_id: 123456789

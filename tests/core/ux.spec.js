@@ -1,10 +1,11 @@
 // QA-CHECKLIST.md §13 UX (automatable parts) + §16 analytics duplicates.
 // Claude's UX review (PROMPTS.md #3) covers CTA clarity, trust info and flow judgement.
-import { test, gotoTemplate, snap } from '../support/fixtures.js';
+import { test, gotoTemplate, snap, clearCookiesKeepAuth } from '../support/fixtures.js';
 
 test('ux: no intrusive pop-up on first mobile load', { tag: ['@ux'] }, async ({ page, qa }) => {
   test.skip(qa.device !== 'mobile', 'mobile only');
-  await page.context().clearCookies();
+  // First visit, but keep the storefront password session (else every page is /password).
+  await clearCookiesKeepAuth(page.context());
   const { path: p } = await gotoTemplate(page, qa, 'home');
   await page.waitForTimeout(6000);
   const cover = await page.evaluate(() => {
@@ -27,7 +28,7 @@ test('ux: no intrusive pop-up on first mobile load', { tag: ['@ux'] }, async ({ 
 });
 
 test('ux: main CTA visible above the fold on product', { tag: ['@ux'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   const { path: p } = await gotoTemplate(page, qa, 'product');
   const btn = page.locator(qa.sel('add_to_cart')).first();
   if (!(await btn.count())) return;
@@ -37,7 +38,7 @@ test('ux: main CTA visible above the fold on product', { tag: ['@ux'] }, async (
 });
 
 test('analytics: page_view fires once per tracker', { tag: ['@ux', '@security'] }, async ({ page, qa, monitor }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const TRACKERS = {
     ga4: /google-analytics\.com\/g\/collect.*[?&]en=page_view/,
     meta: /facebook\.com\/tr\/?\?.*ev=PageView/,

@@ -2,7 +2,7 @@
 import { test, expect, gotoTemplate, firstVisible, snap } from '../support/fixtures.js';
 
 test('search: predictive, results, no-results', { tag: ['@functional'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
 
   // Predictive search API (theme-independent)
   const api = await page.request.get(`/search/suggest.json?q=${encodeURIComponent(qa.searchHit)}&resources[type]=product`);

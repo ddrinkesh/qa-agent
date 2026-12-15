@@ -1,0 +1,99 @@
+// Runs Claude Code headless (`claude -p`) from the QA agent root, so .claude/CLAUDE.md,
+// the agents and the PreToolUse hooks (guard-bash, guard-files) apply to every call.
+// The prompt goes in on stdin (no argv length limit, not visible in process lists).
+import { spawn } from 'node:child_process';
+import { ROOT } from './config.js';
+import { redact } from './redact.js';
+
+const short = (s, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function describeTool(name, input = {}) {
+  const p = input.file_path || input.path || input.pattern || input.command || input.nodeId || '';
+  const rel = String(p).replace(ROOT + '/', '');
+  const figma = name.match(/^mcp__.*figma.*__(\w+)$/);
+  const verb = figma ? `Figma ${figma[1].replace(/_/g, ' ')}` : { Read: 'Reading', Edit: 'Editing', Write: 'Writing', Grep: 'Searching', Glob: 'Listing', MultiEdit: 'Editing' }[name] || name;
+  return short(`${verb} ${rel}`.trim());
+}
+
+/** Extract the first JSON object from model text (it may wrap JSON in a code fence). */
+export function extractJson(text) {
+  const s = String(text || '');
+  // Try ```json fences first, then other fences, then the whole text: a reply may show a
+  // ```liquid snippet before its JSON answer.
+  const fences = [...s.matchAll(/```(\w*)\s*([\s\S]*?)```/g)];
+  const bodies = [...fences.filter((f) => f[1] === 'json'), ...fences.filter((f) => f[1] !== 'json')].map((f) => f[2]);
+  bodies.push(s);
+  let lastErr = null;
+  for (const body of bodies) {
+    const start = body.indexOf('{');
+    const end = body.lastIndexOf('}');
+    if (start === -1 || end <= start) continue;
+    try {
+      return JSON.parse(body.slice(start, end + 1));
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('No JSON object in Claude output');
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.prompt
+ * @param {string[]} o.allowedTools   e.g. ['Read','Grep','Glob'] or with 'Edit'
+ * @param {'default'|'acceptEdits'} [o.permissionMode]
+ * @param {(e:{kind:'tool'|'text', text:string})=>void} [o.onEvent]
+ * @param {AbortSignal} [o.signal]
+ */
+export function runClaude({ prompt, allowedTools, permissionMode = 'default', onEvent = () => {}, timeoutMs = 20 * 60_000, signal, env = {} } = {}) {
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permissionMode, '--allowedTools', allowedTools.join(','), '--disallowedTools', 'Bash,WebFetch,WebSearch,Agent,Task,NotebookEdit'];
+  return new Promise((resolve, reject) => {
+    // A Stop pressed before this call: the signal is already aborted and its 'abort' event
+    // will not fire again, so do not start Claude at all.
+    if (signal?.aborted) return reject(new Error('stopped'));
+    const child = spawn('claude', args, { cwd: ROOT, env: { ...process.env, ...env, CLAUDE_PROJECT_DIR: ROOT }, stdio: ['pipe', 'pipe', 'pipe'] });
+    let buf = '';
+    let stderr = '';
+    let result = null;
+    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+    const abort = () => child.kill('SIGTERM');
+    signal?.addEventListener('abort', abort, { once: true });
+
+    child.stdout.on('data', (d) => {
+      buf += d;
+      const parts = buf.split('\n');
+      buf = parts.pop();
+      for (const line of parts) {
+        if (!line.trim()) continue;
+        let ev;
+        try {
+          ev = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (ev.type === 'assistant') {
+          for (const c of ev.message?.content || []) {
+            if (c.type === 'tool_use') onEvent({ kind: 'tool', text: describeTool(c.name, c.input) });
+            else if (c.type === 'text' && c.text?.trim()) onEvent({ kind: 'text', text: short(redact(c.text.trim().split('\n')[0]), 140) });
+          }
+        } else if (ev.type === 'result') {
+          result = ev;
+        }
+      }
+    });
+    child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-4000)));
+    child.stdin.end(prompt);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      reject(new Error(e.code === 'ENOENT' ? 'Claude Code CLI (`claude`) not found on PATH' : e.message));
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+      if (signal?.aborted) return reject(new Error('stopped'));
+      if (!result) return reject(new Error(`claude exited ${code} without a result. ${redact(stderr).split('\n').slice(-3).join(' ')}`));
+      if (result.is_error) return reject(new Error(`claude error: ${redact(String(result.result || result.subtype)).slice(0, 300)}`));
+      resolve({ text: result.result || '', cost: result.total_cost_usd ?? null, turns: result.num_turns ?? null });
+    });
+  });
+}

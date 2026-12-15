@@ -14,6 +14,8 @@ import { parseArgs, list, die } from './lib/args.js';
 import { loadStore, budgets as loadBudgets, storefrontUrl } from './lib/config.js';
 import { finding } from './lib/findings.js';
 import { authStatePath, newRunId, runDir as mkRunDir, writeJson } from './lib/state.js';
+import { LIGHTHOUSE_BLOCKED } from './lib/tracking.js';
+import { redact } from './lib/redact.js';
 
 const median = (arr) => {
   const s = [...arr].sort((a, b) => a - b);
@@ -47,7 +49,8 @@ export function summariseLhr(lhr) {
     .sort((x, y) => y.main_thread_ms - x.main_thread_ms)
     .slice(0, 8);
   return {
-    performance: Math.round((lhr.categories.performance?.score ?? 0) * 100),
+    // No score (e.g. the run could not measure the page) stays null: 0 would be a false FAIL.
+    performance: typeof lhr.categories?.performance?.score === 'number' ? Math.round(lhr.categories.performance.score * 100) : null,
     lcp_ms: num('largest-contentful-paint'),
     tbt_ms: num('total-blocking-time'),
     cls: num('cumulative-layout-shift'),
@@ -135,7 +138,8 @@ async function psiField(url) {
 export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'desktop'], runs, compareLive } = {}) {
   const b = loadBudgets(cfg);
   runs = Number(runs || cfg.speed.runs || 3);
-  compareLive = compareLive ?? cfg.speed.compare_live;
+  // Without a preview theme the 'preview' URL already is the live site: nothing to compare.
+  compareLive = cfg.preview_theme_id ? compareLive ?? cfg.speed.compare_live : false;
   const urls = fs.existsSync(path.join(runDir, 'urls.json')) ? JSON.parse(fs.readFileSync(path.join(runDir, 'urls.json'), 'utf8')).templates : { home: '/', ...cfg.pages, cart: '/cart' };
   templates = (templates || cfg.speed.templates).filter((t) => urls[t]);
   const cookie = await cookieHeader(cfg);
@@ -157,13 +161,25 @@ export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'd
         for (const v of variants) {
           const results = [];
           for (let i = 0; i < runs; i++) {
-            const flags = { port: chrome.port, output: 'json', logLevel: 'error', onlyCategories: ['performance'], extraHeaders: cookie ? { Cookie: cookie } : undefined };
-            const res = await lighthouse(v.url, flags, device === 'desktop' ? desktopConfig : undefined);
+            const flags = { port: chrome.port, output: 'json', logLevel: 'error', onlyCategories: ['performance'], extraHeaders: cookie ? { Cookie: cookie } : undefined, blockedUrlPatterns: LIGHTHOUSE_BLOCKED };
+            // One throwing run (Chrome crash, protocol timeout) must not lose every other row.
+            let res;
+            try {
+              res = await lighthouse(v.url, flags, device === 'desktop' ? desktopConfig : undefined);
+            } catch (e) {
+              results.push({ error: `Lighthouse threw: ${redact(String(e?.message || e))}` });
+              continue;
+            }
             if (!res?.lhr || res.lhr.runtimeError) {
               results.push({ error: res?.lhr?.runtimeError?.message || 'no result' });
               continue;
             }
-            results.push({ summary: summariseLhr(res.lhr), lhr: res.lhr });
+            const summary = summariseLhr(res.lhr);
+            if (summary.performance === null) {
+              results.push({ error: 'no performance score in Lighthouse result' });
+              continue;
+            }
+            results.push({ summary, lhr: res.lhr });
           }
           const ok = results.filter((r) => r.summary);
           if (!ok.length) {

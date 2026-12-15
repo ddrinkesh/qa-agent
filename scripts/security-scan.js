@@ -53,6 +53,11 @@ const APP_PREFIXES = {
 
 const PROMPT_INJECTION = /(ignore (all |any )?(previous|prior|above) (instructions|prompts)|you are (an? )?(ai|assistant|language model)|system prompt|as an ai (agent|assistant)|disregard (your|the) (rules|instructions))/i;
 
+// Evidence lines can carry a raw token (e.g. a legacy 32-hex Admin API token in a header
+// that no SECRET_PATTERN knows): mask every 20+ char token-like run before it is stored.
+// Runs without a digit (and under 32 chars) are identifiers such as X-Shopify-Access-Token: kept.
+const maskLong = (s) => s.replace(/[A-Za-z0-9_-]{20,}/g, (m) => (/\d/.test(m) || m.length >= 32 ? mask(m) : m));
+
 function cmpVer(a, b) {
   const pa = a.split('.').map(Number);
   const pb = b.split('.').map(Number);
@@ -105,7 +110,7 @@ export function scanTheme(root, { apps = [] } = {}) {
     // Check 2: Admin API from the storefront
     lines.forEach((l, i) => {
       if (/\/admin\/api\/|X-Shopify-Access-Token/i.test(l)) {
-        add({ check: 'B2-admin-api', severity: 'critical', category: 'bug', title: 'Admin API call from storefront code', file: rel, line: i + 1, evidence: l.trim().slice(0, 200), fix: 'Move Admin API calls to an app backend / app proxy. Never ship Admin credentials to the browser.' });
+        add({ check: 'B2-admin-api', severity: 'critical', category: 'bug', title: 'Admin API call from storefront code', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Move Admin API calls to an app backend / app proxy. Never ship Admin credentials to the browser.' });
       }
     });
 
@@ -171,22 +176,22 @@ export function scanTheme(root, { apps = [] } = {}) {
         if (SINKS.test(l)) {
           const ctx = lines.slice(Math.max(0, i - 3), i + 1).join('\n');
           if (UNTRUSTED_SOURCES.test(ctx)) {
-            add({ check: 'B5-unsafe-js', severity: 'high', category: 'bug', title: 'HTML sink fed by URL/cookie/postMessage data', file: rel, line: i + 1, evidence: l.trim().slice(0, 200), fix: 'Use textContent, or sanitize before inserting HTML.' });
+            add({ check: 'B5-unsafe-js', severity: 'high', category: 'bug', title: 'HTML sink fed by URL/cookie/postMessage data', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Use textContent, or sanitize before inserting HTML.' });
           } else if (/\beval\s*\(|new\s+Function\s*\(|document\.write/.test(l)) {
-            add({ check: 'B5-unsafe-js', severity: 'medium', category: 'needs-human', title: 'eval / new Function / document.write in theme JS', file: rel, line: i + 1, evidence: l.trim().slice(0, 200), fix: 'Remove dynamic code execution.' });
+            add({ check: 'B5-unsafe-js', severity: 'medium', category: 'needs-human', title: 'eval / new Function / document.write in theme JS', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Remove dynamic code execution.' });
           }
         }
         // Check 7: price / discount logic in client JS
         if (/(\.price\s*=|price\s*\*\s*0\.|discount(ed)?Price\s*=|free[_-]?gift.*(add|cart))/i.test(l) && /\/cart\/(add|change|update)/.test(lines.slice(Math.max(0, i - 15), i + 15).join('\n'))) {
-          add({ check: 'B7-client-price-logic', severity: 'high', category: 'needs-human', title: 'Price/discount/free-gift logic near cart API calls in browser code', file: rel, line: i + 1, evidence: l.trim().slice(0, 200), fix: 'Prices and discounts must be decided by Shopify (discounts, Functions), never by browser code.' });
+          add({ check: 'B7-client-price-logic', severity: 'high', category: 'needs-human', title: 'Price/discount/free-gift logic near cart API calls in browser code', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Prices and discounts must be decided by Shopify (discounts, Functions), never by browser code.' });
         }
         // Check 12/15: debug output
         if (/console\.(log|debug|table)\s*\(/.test(l) && !/^\s*\/\//.test(l)) {
           const pii = /customer|email|phone|address|order/i.test(l);
-          add({ check: pii ? 'B12-personal-data' : 'B15-debug-code', severity: pii ? 'high' : 'low', category: 'bug', title: pii ? 'console output of customer data' : 'console.log left in theme code', file: rel, line: i + 1, evidence: l.trim().slice(0, 200), fix: 'Remove the console call.', safe_fix: true });
+          add({ check: pii ? 'B12-personal-data' : 'B15-debug-code', severity: pii ? 'high' : 'low', category: 'bug', title: pii ? 'console output of customer data' : 'console.log left in theme code', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Remove the console call.', safe_fix: true });
         }
         if (/[?&]debug=|\bdebugger;/.test(l)) {
-          add({ check: 'B15-debug-code', severity: 'medium', category: 'needs-human', title: 'Debug hook in theme code', file: rel, line: i + 1, evidence: l.trim().slice(0, 200), fix: 'Remove debug features from production code.' });
+          add({ check: 'B15-debug-code', severity: 'medium', category: 'needs-human', title: 'Debug hook in theme code', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Remove debug features from production code.' });
         }
       });
     }

@@ -25,7 +25,12 @@
     "pull": "node scripts/pull-theme.js",
     "secret-scan": "node scripts/security-scan.js --repo",
     "prepare": "git config core.hooksPath .githooks || true",
-    "selftest:e2e": "node scripts/test/e2e.js"
+    "selftest:e2e": "node scripts/test/e2e.js",
+    "check-storefront": "node scripts/check-storefront.js",
+    "fix-branch": "node scripts/fix-branch.js",
+    "dashboard": "node scripts/dashboard/server.js",
+    "qa-users": "node scripts/dashboard/users.js",
+    "install-launcher": "node scripts/install-launcher.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

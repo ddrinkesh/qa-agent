@@ -2,11 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect } from '@playwright/test';
-import { loadStore, storefrontUrl, ROOT } from '../../scripts/lib/config.js';
+import { loadStore, storefrontUrl, baseUrl, ROOT } from '../../scripts/lib/config.js';
 import { finding, appendFindings } from '../../scripts/lib/findings.js';
+import { isBeacon } from '../../scripts/lib/tracking.js';
+import { safetyDecision, storeHosts } from './safety.js';
 
 const cfg = loadStore(process.env.QA_STORE, { scopes: ['functional'] });
-cfg.preview_theme_id = process.env.QA_THEME_ID || String(cfg.preview_theme_id);
+cfg.preview_theme_id = process.env.QA_THEME_ID || (cfg.preview_theme_id ? String(cfg.preview_theme_id) : '');
+// 'live' = read-only audit of the live theme (storefront mode, audit_live: true)
+const TARGET = process.env.QA_TARGET || (cfg.preview_theme_id ? 'preview' : 'live');
 const RUN_DIR = process.env.QA_RUN_DIR;
 
 function loadSelectors() {
@@ -30,16 +34,8 @@ function urls() {
   return URLS;
 }
 
-// Requests that would place orders, charge cards, send emails or create records.
-// Blocked on every store unless it is a dev store (CLAUDE.md hard rule 2).
-const DANGEROUS = [
-  { method: 'POST', re: /\/contact(\?|#|$)/, why: 'contact/newsletter form submit (sends email / creates customer)' },
-  { method: 'POST', re: /\/account(\/register|\/recover|\/addresses)?(\?|$)/, why: 'customer account write' },
-  { method: 'POST', re: /\/checkouts?\//, why: 'checkout write' },
-  { method: 'POST', re: /\/wallets\//, why: 'wallet payment' },
-  { method: 'ANY', re: /(deposit\.shopifycs\.com|checkout\.pci\.shopifyinc\.com|pay\.shopify\.com)/, why: 'payment / card vault' },
-  { method: 'POST', re: /\/comments(\?|$)/, why: 'blog comment' },
-];
+// The DANGEROUS list and the write allowlist live in ./safety.js (offline-testable).
+const HOSTS = storeHosts(cfg, baseUrl(cfg));
 
 export const test = base.extend({
   qa: async ({}, use, testInfo) => {
@@ -50,6 +46,9 @@ export const test = base.extend({
       cfg,
       device,
       browser,
+      // Largest selected device (desktop, else laptop, tablet, mobile): runs the one-device checks.
+      // Older configs without the flag: desktop only, as before.
+      isPrimary: testInfo.project.metadata.primary ?? device === 'desktop',
       runDir: RUN_DIR,
       get templates() {
         return urls().templates;
@@ -63,6 +62,8 @@ export const test = base.extend({
       },
       url: (p) => storefrontUrl(cfg, p),
       isDevStore: cfg.dev_store === true,
+      target: TARGET,
+      isLiveAudit: TARGET === 'live',
       /** Record a finding (hint severity/category; Claude triage confirms). */
       record: (f) => {
         collected.push(finding({ source: 'playwright', device: `${device}-${browser}`, ...f }));
@@ -76,35 +77,52 @@ export const test = base.extend({
   },
 
   // Auto fixture: safety routes + monitor on every page.
+  // Context-level, so pop-ups and new tabs are covered too (service workers are blocked in
+  // playwright.config.js, so their requests cannot bypass the route).
   monitor: [
-    async ({ page, qa }, use) => {
-      const m = { consoleErrors: [], pageErrors: [], failedResponses: [], requests: [], dialogs: [], blocked: [] };
-      if (!qa.isDevStore) {
-        await page.route('**/*', (route) => {
-          const req = route.request();
-          const hit = DANGEROUS.find((d) => (d.method === 'ANY' || d.method === req.method()) && d.re.test(req.url()));
-          if (hit) {
-            m.blocked.push({ url: req.url().split('?')[0], method: req.method(), why: hit.why });
-            return route.abort('blockedbyclient');
-          }
-          return route.continue();
-        });
-      }
-      page.on('console', (msg) => {
+    async ({ context, page, qa }, use) => {
+      const m = { consoleErrors: [], pageErrors: [], failedResponses: [], requests: [], dialogs: [], blocked: [], beacons: [] };
+      await context.route('**/*', (route) => {
+        const req = route.request();
+        const url = req.url();
+        let postData = null;
+        try {
+          postData = req.postData();
+        } catch {
+          postData = null; // binary body: not a GraphQL mutation
+        }
+        const d = safetyDecision({ url, method: req.method(), postData, cfg: qa.cfg, isDevStore: qa.isDevStore, hosts: HOSTS });
+        // Analytics beacons: always aborted so QA traffic never reaches client analytics.
+        // The 'request' event still fires, so analytics checks can count what would be sent.
+        if (d.action === 'beacon') {
+          m.beacons.push(url.split('?')[0].slice(0, 200));
+          return route.abort('blockedbyclient');
+        }
+        if (d.action === 'block') {
+          m.blocked.push({ url: url.split('?')[0], method: req.method(), why: d.why });
+          return route.abort('blockedbyclient');
+        }
+        return route.continue();
+      });
+      context.on('console', (msg) => {
         if (msg.type() === 'error') m.consoleErrors.push({ text: msg.text().slice(0, 500), url: msg.location()?.url });
       });
-      page.on('pageerror', (err) => m.pageErrors.push({ text: String(err.message).slice(0, 500), stack: String(err.stack || '').split('\n').slice(0, 3).join(' | ') }));
-      page.on('response', (res) => {
+      context.on('weberror', (we) => {
+        const err = we.error();
+        m.pageErrors.push({ text: String(err?.message ?? err).slice(0, 500), stack: String(err?.stack || '').split('\n').slice(0, 3).join(' | ') });
+      });
+      context.on('response', (res) => {
         const s = res.status();
-        if (s >= 400 && !/favicon|\/monorail|\/\.well-known|\/web-pixels/.test(res.url())) {
+        if (s >= 400 && !isBeacon(res.url()) && !/favicon|\/monorail|\/\.well-known|\/web-pixels/.test(res.url())) {
           m.failedResponses.push({ status: s, url: res.url().slice(0, 300), type: res.request().resourceType() });
         }
       });
-      page.on('request', (req) => m.requests.push({ url: req.url(), type: req.resourceType(), method: req.method(), t: Date.now() }));
-      page.on('dialog', async (d) => {
+      context.on('request', (req) => m.requests.push({ url: req.url(), type: req.resourceType(), method: req.method(), t: Date.now() }));
+      context.on('dialog', async (d) => {
         m.dialogs.push({ type: d.type(), message: d.message().slice(0, 200) });
         await d.dismiss().catch(() => {});
       });
+      void page; // page depends on context: listeners are in place before the first navigation
       await use(m);
     },
     { auto: true },
@@ -165,3 +183,30 @@ export const isThirdParty = (url, cfg) => {
     return false;
   }
 };
+
+// Storefront password cookie saved by global setup. Clearing it lands every page on /password.
+const AUTH_COOKIES = ['storefront_digest'];
+/** Clear cookies like a first visit, but keep the storefront password session. */
+export async function clearCookiesKeepAuth(context) {
+  const keep = AUTH_COOKIES.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  await context.clearCookies({ name: new RegExp(`^(?!(${keep})$)`) });
+}
+
+/** True when the page is the cart page (optionally market-prefixed), not a URL that only contains "/cart". */
+export function isCartPage(page) {
+  try {
+    return /^(\/[a-z]{2}(-[a-z]{2,4})?)?\/cart\/?$/i.test(new URL(page.url()).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Poll fn() until it returns truthy or the timeout ends. Returns the last value. */
+export async function pollUntil(fn, { timeout = 5000, interval = 250 } = {}) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() >= end) return v;
+    await new Promise((r) => setTimeout(r, interval));
+  }
+}

@@ -59,11 +59,20 @@ export function buildReport(runDir) {
 
   const all = [];
   // Findings from a first attempt and its retry merge into one issue (same dedupe key).
-  all.push(...readFindingsDir(path.join(raw, 'findings')));
+  const recorded = readFindingsDir(path.join(raw, 'findings'));
+  all.push(...recorded);
 
   // Failed / flaky Playwright tests without a recorded finding become findings themselves
   const pw = parsePlaywright(readJson(path.join(raw, 'playwright.json'), {}));
-  const recordedTests = new Set(all.map((f) => f.test?.split(' › ').pop()).filter(Boolean));
+  // Most severe recorded finding per full test title + device (project name = finding device).
+  // A low finding on mobile must not hide a hard failure on desktop.
+  const rank = (s) => (SEVERITIES.includes(s) ? SEVERITIES.indexOf(s) : SEVERITIES.length);
+  const recordedTests = new Map();
+  for (const f of all) {
+    if (!f.test) continue;
+    const k = `${f.test}|${f.device || ''}`;
+    if (!recordedTests.has(k) || rank(f.severity) < rank(recordedTests.get(k))) recordedTests.set(k, f.severity);
+  }
   for (const t of pw.tests) {
     if (t.status === 'flaky') {
       all.push(finding({ source: 'playwright', check: 'flaky-test', area: 'functional', severity: 'low', category: 'flaky', title: `Flaky (passed on retry): ${t.title}`, device: t.project, evidence: t.error, file: t.file, line: t.line }));
@@ -71,10 +80,13 @@ export function buildReport(runDir) {
       const area = AREA_BY_TAG[t.tags.find((x) => AREA_BY_TAG[x])] || 'functional';
       const visual = /toHaveScreenshot|screenshot/i.test(t.error || '');
       const missingBaseline = /snapshot doesn.t exist|missing/i.test(t.error || '');
-      if (recordedTests.has(t.title.split(' › ').slice(-1)[0]) && !visual) continue;
+      // Skip only if that test on that device already recorded a finding at least as severe (high).
+      const rec = recordedTests.get(`${t.title}|${t.project || ''}`);
+      if (!visual && rec !== undefined && rank(rec) <= rank('high')) continue;
       all.push(
         finding({
-          source: 'playwright', check: visual ? (missingBaseline ? 'visual-no-baseline' : 'visual-diff') : 'test-failed', area: visual ? 'design' : area,
+          // One check id per test, so each failing test costs its own score deduction.
+          source: 'playwright', check: visual ? (missingBaseline ? 'visual-no-baseline' : 'visual-diff') : `test-failed:${t.file || ''}:${t.line || ''}`, area: visual ? 'design' : area,
           severity: visual ? (missingBaseline ? 'low' : 'medium') : 'high', category: 'needs-human',
           title: visual ? (missingBaseline ? `No approved baseline: ${t.title}` : `Visual difference vs baseline: ${t.title}`) : `Test failed twice: ${t.title}`,
           device: t.project, evidence: t.error, screenshot: t.attachments[0]?.path ? path.relative(runDir, t.attachments[0].path) : undefined,
@@ -94,16 +106,33 @@ export function buildReport(runDir) {
 
   const issues = mergeFindings(all).map((f, i) => ({ id: `QA-${String(i + 1).padStart(3, '0')}`, ...f, triage: 'pending' }));
 
+  // An area whose producing step failed, or whose raw output is missing, has no score (n/a):
+  // a check that did not run must not look like a clean 100.
+  const stepFailed = (name) => !!meta.steps?.[name] && meta.steps[name].status !== 'ok';
+  const missing = (file) => !fs.existsSync(path.join(raw, file));
+  const browserIncomplete = stepFailed('playwright') || missing('playwright.json');
+  const incomplete = {
+    functional: browserIncomplete,
+    design: browserIncomplete,
+    ux: browserIncomplete,
+    a11y: browserIncomplete,
+    seo: browserIncomplete,
+    // static part is required; the runtime part only counts when the playwright step ran
+    security: stepFailed('static') || missing('security.json') || stepFailed('playwright'),
+    code: stepFailed('static') || missing('code-review.json') || missing('theme-check.json'),
+    speed: stepFailed('speed') || missing('speed.json'),
+  };
   const scores = {};
   for (const area of AREAS) {
     const inArea = issues.filter((f) => f.area === area);
     const ran = (meta.scopes || AREAS).includes(area);
-    scores[area] = ran ? areaScore(inArea) : null;
+    scores[area] = ran && !incomplete[area] ? areaScore(inArea) : null;
   }
-  if (speed?.rows?.length) {
-    const mob = speed.rows.filter((r) => r.device === 'mobile' && r.preview && !r.preview.error).map((r) => r.preview.performance);
+  if (scores.speed !== null) {
+    // Speed = median mobile preview performance; null without one successful Lighthouse row.
+    const mob = (speed?.rows || []).filter((r) => r.device === 'mobile' && r.preview && !r.preview.error && typeof r.preview.performance === 'number').map((r) => r.preview.performance);
     const s = [...mob].sort((a, b) => a - b);
-    scores.speed = s.length ? s[Math.floor((s.length - 1) / 2)] : scores.speed;
+    scores.speed = s.length ? s[Math.floor((s.length - 1) / 2)] : null;
   }
   const counts = Object.fromEntries(SEVERITIES.map((s) => [s, issues.filter((f) => f.severity === s).length]));
 
@@ -111,12 +140,16 @@ export function buildReport(runDir) {
     store: meta.store,
     store_name: meta.store_name,
     theme_id: meta.theme_id,
+    access: meta.access || 'admin',
+    target: meta.target || 'preview',
+    rendered_theme: meta.rendered_theme || null,
     commit: meta.commit || 'n/a',
     date: meta.started_at,
     finished_at: meta.finished_at,
     scopes: meta.scopes,
     devices: meta.devices,
     steps: meta.steps,
+    bad_finding_lines: recorded.badLines || 0,
     urls: urls.templates,
     playwright: pw.totals,
     theme_check: tc?.summary || null,
@@ -142,12 +175,23 @@ export function renderMarkdown(r, pw) {
   L.push('');
   L.push('> DRAFT generated by the engine. Categories and severities are hints until Claude triage (agents/triage.md) confirms them.');
   L.push('');
+  if (r.target === 'live') {
+    L.push(`> **Read-only LIVE audit** (${r.access} mode): the live theme${r.rendered_theme ? ` ${r.rendered_theme.id} "${r.rendered_theme.name}"` : ''} was tested. Nothing was written to the store, analytics beacons were blocked, and exploit-style payload tests were skipped.`);
+    L.push('');
+  } else if (r.access === 'storefront') {
+    L.push(`> Storefront mode (no admin access): preview theme confirmed via window.Shopify.theme${r.rendered_theme ? ` (${r.rendered_theme.id} "${r.rendered_theme.name}")` : ''}.`);
+    L.push('');
+  }
   L.push(`**Summary:** Functional ${fmtScore(r.scores.functional)} / Design ${fmtScore(r.scores.design)} / UX ${fmtScore(r.scores.ux)} / A11y ${fmtScore(r.scores.a11y)} / SEO ${fmtScore(r.scores.seo)} / Speed ${fmtScore(r.scores.speed)} / Code ${fmtScore(r.scores.code)} / Security ${fmtScore(r.scores.security)}`);
   L.push('');
   L.push(`**Issues:** Critical ${r.counts.critical} · High ${r.counts.high} · Medium ${r.counts.medium} · Low ${r.counts.low}`);
   L.push('');
   L.push(`**Run:** scopes ${(r.scopes || []).join(', ')} · devices ${(r.devices || []).join(', ')} · tests ${r.playwright.total} (passed ${r.playwright.passed}, failed ${r.playwright.failed}, flaky ${r.playwright.flaky}, skipped ${r.playwright.skipped})${r.theme_check ? ` · Theme Check errors ${r.theme_check.errors}, warnings ${r.theme_check.warnings}${r.theme_check.new_warnings !== null ? `, new ${r.theme_check.new_warnings}` : ''}` : ''}`);
   L.push('');
+  if (r.bad_finding_lines) {
+    L.push(`**Note:** ${r.bad_finding_lines} unreadable line(s) in raw/findings/*.jsonl were skipped (truncated output?).`);
+    L.push('');
+  }
   if (r.steps) {
     const failed = Object.entries(r.steps).filter(([, v]) => v.status !== 'ok');
     if (failed.length) {

@@ -6,23 +6,34 @@
 // Prints the local path. If the store config has local_theme_path and no --theme
 // is given, that path is used and nothing is downloaded.
 import fs from 'node:fs';
+import path from 'node:path';
 import { parseArgs, die } from './lib/args.js';
 import { loadStore } from './lib/config.js';
 import { runShopify } from './lib/shopify-cli.js';
-import { workThemeDir } from './lib/state.js';
+import { isAgentDuplicate, workThemeDir } from './lib/state.js';
+
+export const PULLED_MARKER = '.qa-pulled';
 
 export async function resolveThemePath(cfg, themeId, { refresh = false } = {}) {
   if (cfg.local_theme_path && (!themeId || String(themeId) === String(cfg.preview_theme_id))) {
     if (!fs.existsSync(cfg.local_theme_path)) throw new Error(`local_theme_path not found: ${cfg.local_theme_path}`);
     return { path: cfg.local_theme_path, source: 'local' };
   }
+  if (cfg.access === 'storefront') throw new Error('storefront mode cannot download themes: set local_theme_path to your local theme checkout');
   const id = String(themeId || cfg.preview_theme_id || '');
   if (!/^\d{6,}$/.test(id)) throw new Error('No local_theme_path and no valid theme id to pull');
   const dir = workThemeDir(cfg.slug, id);
-  if (fs.existsSync(dir) && !refresh) return { path: dir, source: 'cache' };
+  // A cache is valid only if a pull finished: the marker is written last, after a successful pull.
+  // A failed or partial pull leaves no marker, so the next run pulls again.
+  const marker = path.join(dir, PULLED_MARKER);
+  // An agent duplicate's dir holds the fixer's local edits: never re-pull over it (as before).
+  const ownDuplicate = isAgentDuplicate(cfg.slug, id) && fs.existsSync(dir);
+  if ((fs.existsSync(marker) || ownDuplicate) && !refresh) return { path: dir, source: 'cache' };
   fs.mkdirSync(dir, { recursive: true });
+  fs.rmSync(marker, { force: true }); // only the marker file: theme files are never deleted here
   const res = await runShopify(['theme', 'pull', '--theme', id, '--path', dir, '--no-input'], { cfg });
   if (res.code !== 0) throw new Error(`theme pull failed: ${res.stderr.trim().split('\n').slice(-2).join(' ')}`);
+  fs.writeFileSync(marker, JSON.stringify({ theme_id: id, pulled_at: new Date().toISOString() }) + '\n');
   return { path: dir, source: 'pulled' };
 }
 

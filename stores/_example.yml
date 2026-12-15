@@ -1,13 +1,15 @@
 # Copy to stores/<store>.yml (lowercase, dashes). Files starting with "_" are ignored.
 # Secrets are NEVER written here: *_env fields hold the NAME of a variable in .env.
 name: Client X
-domain: client-x.myshopify.com        # the .myshopify.com domain (required for browser checks)
+access: admin                         # admin: Theme Access token or CLI login · storefront: no admin access (read-only)
+domain: client-x.myshopify.com        # admin: the .myshopify.com domain · storefront: may be the public domain
 public_domain: www.client-x.com       # optional: custom domain, used for field data (CrUX)
 theme_type: dawn                      # dawn | horizon | custom  (selects tests/selectors/<type>.json)
 preview_theme_id: 123456789           # theme under test; guard refuses if it is the live theme
+# audit_live: true                    # storefront only: no preview_theme_id = read-only audit of the LIVE site
 password_env: CLIENT_X_STOREFRONT_PASSWORD   # only if the storefront is password protected
-token_env: CLIENT_X_THEME_TOKEN              # Theme Access token (shptka_...), theme scope only
-local_theme_path: ../client-x-theme   # optional: local git checkout for code/security checks (else the theme is pulled)
+token_env: CLIENT_X_THEME_TOKEN              # admin only: Theme Access token (shptka_...); omit to use `shopify` CLI login
+local_theme_path: ../client-x-theme   # local git checkout for code/security checks (admin: else pulled; storefront: required) and fix branches
 figma_url: https://www.figma.com/design/...
 pages:                                # optional: fixed URLs; anything missing is discovered from sitemap.xml
   product: /products/test-product-variants
@@ -19,6 +21,7 @@ search_terms: { hit: shirt, miss: zzqqxx-no-results }
 apps: [judge-me, klaviyo]             # installed apps; theme files of unlisted apps are reported as leftovers
 markets: [en-US, fr-FR]
 consent_required: true                # EU/UK traffic: tracking must wait for consent
+# tracking_beacons: allow             # default: analytics beacons are blocked so QA never pollutes client analytics
 checkout_mode: reach_only             # reach_only (live/client store) | full_bogus (dev store only)
 dev_store: false                      # true only for development stores (required for full_bogus)
 budgets: default                      # or budgets/<name>.json with a "reason"

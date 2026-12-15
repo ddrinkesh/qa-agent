@@ -14,6 +14,7 @@ import { guard } from './guard-theme.js';
 const args = parseArgs();
 if (!args.store) die('Usage: node scripts/duplicate-theme.js --store <store> [--from <theme_id>] [--name <name>]');
 const cfg = loadStore(args.store, { scopes: [] });
+if (cfg.access === 'storefront') die('BLOCKED: storefront mode has no admin access. Use scripts/fix-branch.js to fix in a git branch of local_theme_path.');
 const from = String(args.from || cfg.preview_theme_id || '');
 if (!/^\d{6,}$/.test(from)) die('BLOCKED: --from theme id missing or invalid');
 

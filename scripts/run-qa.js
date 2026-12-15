@@ -2,9 +2,10 @@
 // Run pipeline (PLANNING.md §8):
 //   1 load config + secrets  2 guard  3 discover  4 checks  5 (Claude triage)  6 report
 //
-//   npm run qa -- --store <store> [--scope all|functional,a11y,...] [--theme <id>] [--devices mobile,desktop] [--browsers chromium,firefox]
+//   npm run qa -- --store <store> [--scope all|functional,a11y,...] [--theme <id>] [--devices mobile,desktop] [--browsers chromium,firefox] [--save-baseline]
 //
 // Exit codes: 0 run complete (issues may exist) · 1 engine/config error · 2 guard blocked
+//             3 run finished and report written, but one or more steps failed (see run.json)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
@@ -21,6 +22,7 @@ import { runSpeed } from './lighthouse.js';
 import { buildReport } from './build-report.js';
 import { login } from './lib/storefront-auth.js';
 import { discover } from './discover.js';
+import { checkStorefront } from './lib/storefront-guard.js';
 
 const TAGS = { functional: ['@functional', '@checkout'], design: ['@design'], ux: ['@ux'], a11y: ['@a11y'], seo: ['@seo'], security: ['@security'] };
 
@@ -48,12 +50,20 @@ const browserScopes = offline ? [] : scopes.filter((s) => TAGS[s]);
 if (offline && scopes.some((s) => TAGS[s] && s !== 'security')) die('Browser scopes need domain + preview_theme_id in the store config.');
 if (offline) console.warn('warning: no domain in store config: running static checks only (no guard, no storefront)');
 
-// 2. Guard: the target theme must not be the live theme (PLANNING.md §8 step 2)
+// 2. Guard (PLANNING.md §8 step 2)
+//    admin mode: Admin API role check; the target must not be the live theme.
+//    storefront mode: read-only; window.Shopify.theme must be the requested theme;
+//    the live theme is allowed only with audit_live: true (read-only audit).
+let target = 'preview';
+let renderedTheme = null;
 if (!offline) {
-  const g = await guard(cfg, themeId);
+  const g = cfg.access === 'storefront' ? await checkStorefront(cfg) : await guard(cfg, themeId);
   console.log(g.message);
   if (!g.ok) process.exit(g.code === 2 ? 2 : 1);
+  if (g.target) target = g.target;
+  if (g.theme) renderedTheme = { id: String(g.theme.id), name: g.theme.name, role: g.theme.role ?? null };
 }
+const liveAudit = target === 'live';
 
 const runId = newRunId();
 const dir = mkRunDir(cfg.slug, runId);
@@ -61,7 +71,10 @@ fs.mkdirSync(path.join(dir, 'raw', 'findings'), { recursive: true });
 const meta = {
   store: cfg.slug,
   store_name: cfg.name,
-  theme_id: themeId,
+  theme_id: themeId || renderedTheme?.id || 'live',
+  access: cfg.access,
+  target,
+  rendered_theme: renderedTheme,
   scopes,
   devices: list(args.devices, cfg.devices),
   browsers: list(args.browsers, cfg.browsers),
@@ -86,7 +99,7 @@ async function step(name, fn) {
 
 function runPlaywright() {
   const grep = browserScopes.flatMap((s) => TAGS[s]).join('|');
-  const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
+  const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_TARGET: target, QA_WORKERS: process.env.QA_WORKERS || (liveAudit ? '2' : '4'), QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
   const log = fs.createWriteStream(path.join(dir, 'raw', 'playwright.log'));
   return new Promise((resolve, reject) => {
     const child = spawn('npx', ['playwright', 'test', '--grep', grep], { cwd: ROOT, env });
@@ -139,7 +152,9 @@ if (scopes.includes('code') || scopes.includes('security')) {
         console.log(`  code review: ${cr.length} finding(s)`);
         const tc = await themeCheck(tp.path, { store: cfg.slug });
         writeJson(path.join(dir, 'raw', 'theme-check.json'), { summary: tc.summary, issues: tc.issues, findings: tc.findings });
-        tc.saveBaseline();
+        // Baseline is written only on the first run for this theme path, or with --save-baseline,
+        // so a new warning keeps showing until it is fixed (or deliberately accepted).
+        tc.saveBaseline({ force: !!args['save-baseline'] });
         console.log(`  theme check: ${tc.summary.errors} error(s), ${tc.summary.warnings} warning(s)${tc.summary.new_warnings !== null ? `, ${tc.summary.new_warnings} new` : ''}`);
       }
       return { theme_path: meta.theme_path };
@@ -165,7 +180,7 @@ if (scopes.includes('speed')) {
     });
   }
   await step('speed', async () => {
-    const r = await runSpeed(cfg, { runDir: dir, devices: meta.devices.includes('desktop') ? ['mobile', 'desktop'] : ['mobile'] });
+    const r = await runSpeed(cfg, { runDir: dir, compareLive: liveAudit ? false : undefined, devices: meta.devices.includes('desktop') ? ['mobile', 'desktop'] : ['mobile'] });
     return { rows: r.rows.length };
   });
 }
@@ -180,4 +195,7 @@ console.log(`Issues: Critical ${report.counts.critical} · High ${report.counts.
 console.log(`Draft report: ${path.relative(ROOT, path.join(dir, 'report.md'))}`);
 console.log(`Data:         ${path.relative(ROOT, path.join(dir, 'report.json'))}`);
 const failedSteps = Object.entries(meta.steps).filter(([, v]) => v.status !== 'ok');
-if (failedSteps.length) console.log(`Incomplete steps: ${failedSteps.map(([k]) => k).join(', ')} (see run.json)`);
+if (failedSteps.length) {
+  console.log(`Incomplete steps: ${failedSteps.map(([k]) => k).join(', ')} (see run.json)`);
+  process.exitCode = 3;
+}

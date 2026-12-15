@@ -1,18 +1,33 @@
 // SECURITY.md part B runtime checks: 6 (search XSS), 8 (third-party script domains),
 // 10 (mixed content), 12 (customer data in globals), 13 (consent).
 // Only harmless alert(1)-style payloads, only on the preview theme.
-import { test, expect, snap, isThirdParty } from '../support/fixtures.js';
+import { test, expect, snap, isThirdParty, clearCookiesKeepAuth } from '../support/fixtures.js';
 
 const PAYLOADS = ['"><img src=x onerror=alert(1)>', '<script>alert(1)</script>', "'-alert(1)-'"];
 
 test('security: search XSS payloads render as text (B6)', { tag: ['@security'] }, async ({ page, qa, monitor }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
+  // SECURITY.md B: exploit-style payloads only on a preview theme, never on a live audit.
+  test.skip(qa.isLiveAudit, 'live audit: payload test runs on preview themes only (static B3/B4 checks still run)');
+  let predictiveFound = false;
   for (const p of PAYLOADS) {
     const path = `/search?q=${encodeURIComponent(p)}`;
     await page.goto(qa.url(path));
     await page.waitForTimeout(1500);
-    // Also exercise predictive search rendering
-    await page.request.get(`/search/suggest?q=${encodeURIComponent(p)}&section_id=predictive-search`).catch(() => {});
+    // Also exercise predictive search rendering: the section HTML is injected with innerHTML,
+    // so a markup payload that comes back unescaped is executable (on the preview theme).
+    const suggestPath = `/search/suggest?q=${encodeURIComponent(p)}&section_id=predictive-search`;
+    const sr = await page.request.get(qa.url(suggestPath)).catch(() => null);
+    const sType = sr?.headers()['content-type'] || '';
+    const sBody = sr && /html/i.test(sType) ? await sr.text().catch(() => '') : '';
+    if (!predictiveFound && p.includes('<') && sBody.includes(p)) {
+      predictiveFound = true;
+      qa.record({
+        check: 'B6-predictive-xss', area: 'security', severity: 'critical', category: 'bug', title: 'Predictive search reflects the search term as unescaped HTML', page: suggestPath,
+        steps: ['Request /search/suggest with the payload as q and section_id=predictive-search'], expected: 'Payload escaped (&lt;…)', actual: 'payload returned as raw HTML',
+        evidence: p, fix: 'Escape predictive_search.terms / search.terms with | escape in the predictive-search section.',
+      });
+    }
     const injected = await page.evaluate(() => !!document.querySelector('img[src="x"][onerror]'));
     if (monitor.dialogs.length || injected) {
       qa.record({
@@ -27,7 +42,7 @@ test('security: search XSS payloads render as text (B6)', { tag: ['@security'] }
 });
 
 test('security: third-party scripts, mixed content, customer data (B8, B10, B12)', { tag: ['@security'] }, async ({ page, qa, monitor }) => {
-  test.skip(qa.device !== 'desktop', 'desktop only');
+  test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const domains = new Map();
   for (const key of ['home', 'product', 'collection', 'cart']) {
     const p = qa.templates[key];
@@ -59,9 +74,10 @@ test('security: third-party scripts, mixed content, customer data (B8, B10, B12)
 });
 
 test('security: tracking waits for consent (B13)', { tag: ['@security'] }, async ({ page, qa, monitor }) => {
-  test.skip(qa.device !== 'desktop' || !qa.cfg.consent_required, 'only when consent_required: true');
+  test.skip(!qa.isPrimary || !qa.cfg.consent_required, 'only when consent_required: true');
   const TRACKERS = /(google-analytics\.com\/(g\/)?collect|googletagmanager\.com\/gtag|connect\.facebook\.net|facebook\.com\/tr|analytics\.tiktok\.com|ct\.pinterest\.com|snap\.licdn\.com|bat\.bing\.com|static\.hotjar\.com|clarity\.ms)/;
-  await page.context().clearCookies();
+  // First visit = no consent cookie; keep the storefront password session.
+  await clearCookiesKeepAuth(page.context());
   await page.goto(qa.url('/'));
   await page.waitForTimeout(5000);
   const banner = await page.locator(qa.sel('consent_banner')).first().isVisible().catch(() => false);

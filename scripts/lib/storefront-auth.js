@@ -5,6 +5,7 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { secret, storefrontUrl, baseUrl } from './config.js';
 import { authStatePath } from './state.js';
+import { isBeacon } from './tracking.js';
 
 export async function login(cfg) {
   const statePath = authStatePath(cfg.slug);
@@ -12,6 +13,8 @@ export async function login(cfg) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ baseURL: baseUrl(cfg) });
+    // Never let QA visits reach the client's analytics (also covers guard and discovery).
+    if (cfg.tracking_beacons !== 'allow') await context.route('**/*', (r) => (isBeacon(r.request().url()) ? r.abort('blockedbyclient') : r.continue()));
     const page = await context.newPage();
     const res = await page.goto(storefrontUrl(cfg, '/'), { waitUntil: 'domcontentloaded' });
     const onPassword = () => /^\/password/.test(new URL(page.url()).pathname);

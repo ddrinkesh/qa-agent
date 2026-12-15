@@ -16,17 +16,31 @@ export function runShopify(args, { cfg, cwd, timeoutMs = 10 * 60_000, input } = 
     const child = spawn('shopify', [...args, '--no-color'], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+    // On timeout: SIGTERM, then SIGKILL after 10 s if the CLI ignores it. The result says "timed out".
+    let timedOut = false;
+    let killTimer;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGTERM');
+      killTimer = setTimeout(() => child.kill('SIGKILL'), 10_000);
+    }, timeoutMs);
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
     if (input) child.stdin.write(input);
     child.stdin.end();
     child.on('error', (err) => {
       clearTimeout(timer);
+      clearTimeout(killTimer);
       resolve({ code: 127, stdout: '', stderr: redact(String(err)) });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      clearTimeout(killTimer);
+      if (timedOut) {
+        // code is null after a signal: give callers a non-zero code and a clear last stderr line
+        const msg = `shopify ${args.slice(0, 2).join(' ')} timed out after ${Math.round(timeoutMs / 1000)} s and was killed`;
+        return resolve({ code: 124, timedOut: true, stdout: redact(stdout), stderr: redact(`${stderr}\n${msg}`) });
+      }
       resolve({ code, stdout: redact(stdout), stderr: redact(stderr) });
     });
   });

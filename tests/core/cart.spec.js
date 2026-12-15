@@ -1,7 +1,9 @@
 // QA-CHECKLIST.md §5 Cart and §6 Checkout entry.
-import { test, expect, firstVisible, snap, cartJson, clearCart, productJson } from '../support/fixtures.js';
+import { test, expect, firstVisible, snap, cartJson, clearCart, productJson, isCartPage, pollUntil } from '../support/fixtures.js';
 
 async function seedCart(page, qa, quantity = 1) {
+  // Read-only live audit: no cart writes, no checkout (CLAUDE.md hard rule 1).
+  test.skip(qa.isLiveAudit, 'live audit is read-only: cart tests run on preview themes only');
   await clearCart(page);
   const p = qa.templates.product_simple || qa.templates.product;
   test.skip(!p, 'No product URL');
@@ -16,7 +18,7 @@ async function seedCart(page, qa, quantity = 1) {
 const money = (s) => Number(String(s || '').replace(/[^\d]/g, '')) || null;
 
 test('cart page: quantity, totals, remove, empty state', { tag: ['@functional', '@smoke'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   const { variant } = await seedCart(page, qa, 1);
   await page.goto(qa.url('/cart'));
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
@@ -36,19 +38,28 @@ test('cart page: quantity, totals, remove, empty state', { tag: ['@functional', 
     await qty.fill('2');
     await qty.press('Tab');
     await changeResp;
-    await page.waitForTimeout(1500);
-    const cart = await cartJson(page);
-    const line = cart?.items.find((i) => i.variant_id === variant.id);
+    // Wait for the cart to hold 2 (not a fixed sleep); themes may still reload/re-render after.
+    const lineOf = (c) => c?.items.find((i) => i.variant_id === variant.id);
+    const cart = await pollUntil(async () => {
+      const c = await cartJson(page);
+      return lineOf(c)?.quantity === 2 ? c : null;
+    }, { timeout: 5000 }) || (await cartJson(page));
+    const line = lineOf(cart);
     if (!line || line.quantity !== 2) {
       // Tracked inventory of 1 can legitimately cap the quantity: then a human must check.
       const capped = !!variant.inventory_management;
       qa.record({ check: 'K-qty-change', area: 'functional', severity: 'critical', category: capped ? 'needs-human' : 'bug', title: 'Changing quantity in cart does not update the cart', page: '/cart', expected: 'quantity 2', actual: `quantity ${line?.quantity}`, screenshot: await snap(page, qa, 'cart-qty') });
     } else {
-      const subtotalAfter = money(await page.locator(qa.sel('cart_subtotal')).first().innerText().catch(() => ''));
+      const readSubtotal = async () => money(await page.locator(qa.sel('cart_subtotal')).first().innerText().catch(() => ''));
+      // The page re-renders after the cart changed: give the subtotal up to 5 s to update.
+      if (subtotalBefore) await pollUntil(async () => (await readSubtotal()) > subtotalBefore, { timeout: 5000 });
+      const subtotalAfter = await readSubtotal();
       if (subtotalBefore && subtotalAfter && subtotalAfter <= subtotalBefore) {
         qa.record({ check: 'K-subtotal', area: 'functional', severity: 'high', category: 'bug', title: 'Subtotal on page does not update after quantity change', page: '/cart', expected: `> ${subtotalBefore}`, actual: String(subtotalAfter) });
       }
     }
+    // Themes that reload or re-render the cart after a change: let that finish before the next step.
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   } else {
     qa.record({ check: 'K-qty-input', area: 'functional', severity: 'medium', category: 'needs-human', title: 'No quantity input found in cart', page: '/cart' });
   }
@@ -61,11 +72,16 @@ test('cart page: quantity, totals, remove, empty state', { tag: ['@functional', 
   const remove = await firstVisible(page, qa.sel('cart_remove'));
   if (remove) {
     await remove.click();
-    await page.waitForTimeout(2000);
-    const cart = await cartJson(page);
+    // Wait until the cart is empty (up to 6 s) instead of a fixed sleep.
+    const cart = await pollUntil(async () => {
+      const c = await cartJson(page);
+      return c && !c.item_count ? c : null;
+    }, { timeout: 6000 }) || (await cartJson(page));
     if (cart?.item_count) qa.record({ check: 'K-remove', area: 'functional', severity: 'high', category: 'bug', title: 'Remove item does not empty the cart', page: '/cart', actual: `item_count ${cart.item_count}` });
     else {
-      await page.reload();
+      // The theme may still be reloading itself after the remove: let it settle, retry once.
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+      await page.reload().catch(() => page.goto(qa.url('/cart')));
       const links = await page.locator('main a[href^="/collections"], main a[href="/"]').count();
       if (!links) qa.record({ check: 'K-empty-state', area: 'ux', severity: 'low', category: 'bug', title: 'Empty cart has no continue-shopping link', page: '/cart', screenshot: await snap(page, qa, 'cart-empty') });
     }
@@ -76,20 +92,20 @@ test('cart page: quantity, totals, remove, empty state', { tag: ['@functional', 
 });
 
 test('cart drawer: opens after add, updates', { tag: ['@functional'] }, async ({ page, qa }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   await seedCart(page, qa, 1);
   await page.goto(qa.url('/'));
   const icon = await firstVisible(page, qa.sel('cart_icon'));
   test.skip(!icon, 'No cart icon');
   await icon.click();
   await page.waitForTimeout(1500);
-  if (page.url().includes('/cart')) test.skip(true, 'Theme uses cart page, not drawer');
+  if (isCartPage(page)) test.skip(true, 'Theme uses cart page, not drawer');
   const drawer = await firstVisible(page, qa.sel('cart_drawer'), { timeout: 4000 });
   if (!drawer) {
     qa.record({ check: 'K-drawer', area: 'functional', severity: 'high', category: 'needs-human', title: 'Cart icon click shows neither drawer nor cart page', page: '/', screenshot: await snap(page, qa, 'drawer') });
     return;
   }
-  const items = await drawer.locator('[class*="cart-item"], [class*="line-item"]').count();
+  const items = await drawer.locator(qa.sel('cart_item')).count();
   if (!items) qa.record({ check: 'K-drawer-items', area: 'functional', severity: 'critical', category: 'bug', title: 'Cart drawer opens but shows no items', page: '/', screenshot: await snap(page, qa, 'drawer-items') });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
@@ -101,7 +117,7 @@ test('cart drawer: opens after add, updates', { tag: ['@functional'] }, async ({
 });
 
 test('checkout entry: reach checkout, then STOP', { tag: ['@functional', '@smoke'] }, async ({ page, qa, monitor }) => {
-  test.skip(!['mobile', 'desktop'].includes(qa.device), 'mobile + desktop only');
+  test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   await seedCart(page, qa, 1);
   await page.goto(qa.url('/cart'));
   const checkout = await firstVisible(page, qa.sel('cart_checkout'), { timeout: 6000 });

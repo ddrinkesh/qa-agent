@@ -10,6 +10,9 @@ dotenv.config({ path: path.join(ROOT, '.env'), quiet: true });
 
 export const THEME_TYPES = ['dawn', 'horizon', 'custom'];
 export const CHECKOUT_MODES = ['reach_only', 'full_bogus'];
+// admin: Theme Access token or CLI login (guard via Admin, fixes on duplicate theme)
+// storefront: no admin access at all (read-only; guard via window.Shopify.theme; fixes as git branch)
+export const ACCESS_MODES = ['admin', 'storefront'];
 export const SCOPES = ['functional', 'design', 'ux', 'a11y', 'seo', 'speed', 'code', 'security'];
 // Scopes that need a reachable storefront (domain + preview theme)
 const BROWSER_SCOPES = ['functional', 'design', 'ux', 'a11y', 'seo', 'speed'];
@@ -17,6 +20,7 @@ const BROWSER_SCOPES = ['functional', 'design', 'ux', 'a11y', 'seo', 'speed'];
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 
 export const DEFAULTS = {
+  access: 'admin',
   theme_type: 'dawn',
   checkout_mode: 'reach_only',
   budgets: 'default',
@@ -58,9 +62,13 @@ export function validate(cfg, scopes = SCOPES) {
   if (!cfg || typeof cfg !== 'object') return { errors: ['Config is empty or not a map'], warnings };
   if (!cfg.name) errors.push('name is required');
 
-  const domainOk = typeof cfg.domain === 'string' && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(cfg.domain);
+  const storefront = cfg.access === 'storefront';
+  if (!ACCESS_MODES.includes(cfg.access)) errors.push(`access must be one of ${ACCESS_MODES.join(', ')}`);
+
+  // Admin mode needs the .myshopify.com domain (CLI). Storefront mode accepts the public domain too.
+  const domainOk = typeof cfg.domain === 'string' && (storefront ? /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(cfg.domain) : /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(cfg.domain));
   if (!domainOk && (needsBrowser || cfg.domain)) {
-    errors.push('domain must be the <shop>.myshopify.com domain (not a custom domain)');
+    errors.push(storefront ? 'domain must be a bare host name, e.g. client-x.myshopify.com or www.client.com' : 'domain must be the <shop>.myshopify.com domain (not a custom domain)');
   }
   if (cfg.public_domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(cfg.public_domain)) {
     errors.push('public_domain must be a bare host name, e.g. www.client.com');
@@ -73,13 +81,26 @@ export function validate(cfg, scopes = SCOPES) {
   }
 
   const idOk = /^\d{6,}$/.test(String(cfg.preview_theme_id ?? ''));
-  if (!idOk && (needsBrowser || cfg.preview_theme_id)) errors.push('preview_theme_id must be a numeric theme id');
+  if (storefront) {
+    if (cfg.preview_theme_id && !idOk) errors.push('preview_theme_id must be a numeric theme id');
+    // No preview theme = the run tests the LIVE theme (read-only). Must be confirmed explicitly.
+    if (!cfg.preview_theme_id && needsBrowser && cfg.audit_live !== true) {
+      errors.push('storefront mode without preview_theme_id tests the LIVE site: set audit_live: true to confirm a read-only live audit');
+    }
+    if (cfg.token_env) warnings.push('token_env is ignored in storefront mode (no admin access is used)');
+    if (cfg.checkout_mode === 'full_bogus') errors.push('checkout_mode full_bogus is not available in storefront mode');
+  } else if (!idOk && (needsBrowser || cfg.preview_theme_id)) {
+    errors.push('preview_theme_id must be a numeric theme id');
+  }
 
   for (const key of ['password_env', 'token_env']) {
     if (cfg[key] === undefined || cfg[key] === null) continue;
     if (!ENV_NAME.test(String(cfg[key]))) errors.push(`${key} must be an ENV VAR NAME (UPPER_SNAKE), not a value`);
   }
-  if (!cfg.token_env) warnings.push('token_env not set: guard-theme will rely on the Shopify CLI login session');
+  if (!cfg.token_env && !storefront) warnings.push('token_env not set: guard-theme will rely on the Shopify CLI login session');
+  if (storefront && !cfg.local_theme_path && scopes.some((x) => ['code', 'security'].includes(x))) {
+    warnings.push('storefront mode has no theme download: set local_theme_path for code/security file checks');
+  }
 
   // Refuse configs that contain secret values (SECURITY.md part A)
   const raw = JSON.stringify(cfg);
@@ -120,6 +141,13 @@ export function loadStore(name, { scopes = SCOPES } = {}) {
   const parsed = yaml.load(fs.readFileSync(file, 'utf8'), { schema: yaml.JSON_SCHEMA });
   const cfg = deepMerge(DEFAULTS, parsed || {});
   cfg.slug = name;
+  // Dashboard sessions (scripts/dashboard): the theme under test is the Shopify CLI development
+  // theme served from a fresh clone. These overrides apply to this process and its children only;
+  // the store file on disk is never rewritten. Values pass the same validation below.
+  if (process.env.QA_OVERRIDE_DOMAIN) cfg.domain = process.env.QA_OVERRIDE_DOMAIN;
+  if (process.env.QA_OVERRIDE_PREVIEW_THEME_ID) cfg.preview_theme_id = process.env.QA_OVERRIDE_PREVIEW_THEME_ID;
+  if (process.env.QA_OVERRIDE_LOCAL_THEME_PATH) cfg.local_theme_path = process.env.QA_OVERRIDE_LOCAL_THEME_PATH;
+  if (process.env.QA_OVERRIDE_PREVIEW_THEME_ID || process.env.QA_OVERRIDE_DOMAIN) cfg.access = 'admin';
   if (cfg.local_theme_path) cfg.local_theme_path = path.resolve(ROOT, cfg.local_theme_path);
   const { errors, warnings } = validate(cfg, scopes);
   if (errors.length) {
@@ -153,7 +181,10 @@ export function budgets(cfg) {
 export const baseUrl = (cfg) => process.env.QA_BASE_URL || `https://${cfg.domain}`;
 
 export function storefrontUrl(cfg, p = '/', { preview = true } = {}) {
-  const u = new URL(p, baseUrl(cfg));
+  // Paths only: "//other.host/x" or a full URL must never take the browser off the store.
+  const base = new URL(baseUrl(cfg));
+  const u = new URL(String(p || '/').replace(/^\/{2,}/, '/'), base);
+  if (u.host !== base.host) throw new Error(`Not a page of this store: ${String(p).slice(0, 100)}`);
   if (preview && cfg.preview_theme_id) u.searchParams.set('preview_theme_id', String(cfg.preview_theme_id));
   return u.toString();
 }

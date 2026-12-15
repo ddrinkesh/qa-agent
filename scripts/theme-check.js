@@ -5,6 +5,7 @@
 //   node scripts/theme-check.js --path <theme_dir> [--store <store>] [--out file.json]
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { parseArgs, die } from './lib/args.js';
 import { ROOT } from './lib/config.js';
 import { runShopify, parseJsonOutput } from './lib/shopify-cli.js';
@@ -39,8 +40,9 @@ export async function themeCheck(themePath, { store } = {}) {
     message: i.message,
   }));
 
-  // Baseline comparison (per store)
-  const baseFile = store ? path.join(ROOT, '.qa-state', 'theme-check', `${store}.json`) : null;
+  // Baseline comparison (per store + theme path): two themes of one store never share a baseline.
+  const pathHash = crypto.createHash('sha1').update(path.resolve(themePath)).digest('hex').slice(0, 10);
+  const baseFile = store ? path.join(ROOT, '.qa-state', 'theme-check', `${store}-${pathHash}.json`) : null;
   let previous = null;
   if (baseFile && fs.existsSync(baseFile)) previous = JSON.parse(fs.readFileSync(baseFile, 'utf8'));
   const sig = (i) => `${i.file}|${i.check}|${i.message}`;
@@ -67,7 +69,13 @@ export async function themeCheck(themePath, { store } = {}) {
     new_warnings: previous ? newWarnings.length : null,
     baseline: previous ? previous.date : null,
   };
-  return { summary, issues: norm, findings, saveBaseline: () => baseFile && writeJson(baseFile, { date: new Date().toISOString(), issues: norm }) };
+  // Writes only when no baseline exists yet, unless force (--save-baseline) is given.
+  const saveBaseline = ({ force = false } = {}) => {
+    if (!baseFile || (fs.existsSync(baseFile) && !force)) return false;
+    writeJson(baseFile, { date: new Date().toISOString(), theme_path: path.resolve(themePath), issues: norm });
+    return true;
+  };
+  return { summary, issues: norm, findings, saveBaseline };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -75,7 +83,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!args.path) die('Usage: node scripts/theme-check.js --path <theme_dir> [--store <store>] [--out file.json] [--save-baseline]');
   const r = await themeCheck(path.resolve(args.path), { store: args.store });
   if (args.out) writeJson(args.out, { summary: r.summary, issues: r.issues, findings: r.findings });
-  if (args['save-baseline']) r.saveBaseline();
+  if (args['save-baseline']) r.saveBaseline({ force: true });
   console.log(`Theme Check: ${JSON.stringify(r.summary)}`);
   process.exit(r.summary.errors ? 1 : 0);
 }

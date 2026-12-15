@@ -183,3 +183,62 @@ test('speed budgets: fail on core template = High, over target = Medium', async 
   const blog = budgetFindings({ template: 'blog_article', median: m }, b, '/blogs/x', 'mobile');
   assert.equal(blog.find((x) => x.check === 'LH-performance').severity, 'medium');
 });
+
+test('storefront mode: config rules', () => {
+  const sf = (over = {}) => ({ ...DEFAULTS, name: 'X', access: 'storefront', domain: 'www.client.com', ...over });
+  assert.deepEqual(validate(sf({ preview_theme_id: 123456789 })).errors, [], 'custom domain + preview ok');
+  assert.ok(validate(sf()).errors.some((e) => /audit_live/.test(e)), 'live needs audit_live');
+  assert.deepEqual(validate(sf({ audit_live: true })).errors, []);
+  assert.ok(validate(sf({ audit_live: true, checkout_mode: 'full_bogus', dev_store: true })).errors.some((e) => /storefront/.test(e)));
+  assert.ok(validate({ ...DEFAULTS, name: 'X', domain: 'www.client.com', preview_theme_id: 123456789 }).errors.length, 'admin mode still needs myshopify domain');
+});
+
+test('storefront guard: preview, wrong theme, live with/without audit_live, not Shopify', async () => {
+  const { evaluateStorefront } = await import('../lib/storefront-guard.js');
+  const prev = { id: 123456789, name: 'P', role: 'unpublished' };
+  const live = { id: 999999999, name: 'L', role: 'main' };
+  assert.equal(evaluateStorefront(prev, { preview_theme_id: '123456789' }).target, 'preview');
+  assert.equal(evaluateStorefront(live, { preview_theme_id: '123456789' }).code, 3);
+  assert.equal(evaluateStorefront(live, { preview_theme_id: '999999999' }).code, 2);
+  assert.equal(evaluateStorefront(live, { preview_theme_id: '999999999', audit_live: true }).target, 'live');
+  assert.equal(evaluateStorefront(live, {}).code, 2);
+  assert.equal(evaluateStorefront(live, { audit_live: true }).target, 'live');
+  assert.equal(evaluateStorefront(null, { audit_live: true }).code, 1);
+});
+
+test('tracking beacons are recognised, normal assets are not', async () => {
+  const { isBeacon } = await import('../lib/tracking.js');
+  for (const u of ['https://x.myshopify.com/.well-known/shopify/monorail/unstable/produce_batch', 'https://www.google-analytics.com/g/collect?v=2&en=page_view', 'https://www.facebook.com/tr/?id=1&ev=PageView', 'https://x.com/api/collect']) assert.ok(isBeacon(u), u);
+  for (const u of ['https://www.googletagmanager.com/gtag/js?id=G-1', 'https://connect.facebook.net/en_US/fbevents.js', 'https://x.com/cdn/shop/t/1/assets/global.js', 'https://x.com/cart/add.js']) assert.ok(!isBeacon(u), u);
+});
+
+test('safety net: blocks writes on non-dev stores, allows cart/search/reads', async () => {
+  const { safetyDecision, storeHosts } = await import('../../tests/support/safety.js');
+  const cfg = { domain: 'shop-x.myshopify.com', public_domain: 'www.shop-x.com' };
+  const hosts = storeHosts(cfg, 'https://shop-x.myshopify.com');
+  const run = (method, url, postData = null, over = {}) => safetyDecision({ url, method, postData, cfg, isDevStore: false, hosts, ...over }).action;
+  // Blocked: third-party email signup, contact form, Storefront API mutation, account writes, unknown store writes
+  assert.equal(run('POST', 'https://a.klaviyo.com/client/subscriptions/?company_id=X'), 'block');
+  assert.equal(run('POST', 'https://manage.kmail-lists.com/ajax/subscriptions/subscribe'), 'block');
+  assert.equal(run('POST', 'https://judge.me/api/v1/reviews'), 'block');
+  assert.equal(run('POST', 'https://api.omnisend.com/v3/forms/submit'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/contact'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/contact#ContactFooter'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/api/2025-01/graphql.json', '{"query":"mutation { customerCreate(input:{}) { customer { id } } }"}'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/account/login'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/account/addresses/12345'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/localization'), 'block');
+  assert.equal(run('POST', 'https://www.shop-x.com/apps/some-proxy/write'), 'block');
+  assert.equal(run('POST', 'https://shop-x.myshopify.com/checkouts/cn/abc'), 'block');
+  assert.equal(run('GET', 'https://checkout.pci.shopifyinc.com/build/x.js'), 'block');
+  // Allowed: cart writes (also market-prefixed), search, password, GraphQL queries, reads, third-party page-load traffic
+  for (const p of ['/cart/add.js', '/cart/change.js', '/cart/update.js', '/cart/clear.js', '/cart/add', '/cart', '/en-ca/cart/add.js', '/search/suggest.json', '/password']) assert.equal(run('POST', `https://www.shop-x.com${p}`), 'continue', p);
+  assert.equal(run('POST', 'https://www.shop-x.com/api/2025-01/graphql.json', '{"query":"query { shop { name } }"}'), 'continue');
+  assert.equal(run('GET', 'https://www.shop-x.com/account/login'), 'continue');
+  assert.equal(run('GET', 'https://a.klaviyo.com/forms/api/v7/full-forms?company_id=X'), 'continue');
+  assert.equal(run('POST', 'https://x.algolia.net/1/indexes/*/queries'), 'continue');
+  // Beacons aborted unless allowed; dev stores skip the write rules
+  assert.equal(run('POST', 'https://www.shop-x.com/api/collect'), 'beacon');
+  assert.equal(run('POST', 'https://www.shop-x.com/api/collect', null, { cfg: { ...cfg, tracking_beacons: 'allow' } }), 'continue');
+  assert.equal(run('POST', 'https://www.shop-x.com/contact', null, { isDevStore: true }), 'continue');
+});

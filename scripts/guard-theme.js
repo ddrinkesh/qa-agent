@@ -24,6 +24,7 @@ export function evaluateGuard(themes, themeId) {
 }
 
 export async function guard(cfg, themeId) {
+  if (cfg.access === 'storefront') return { ok: false, code: 1, message: 'BLOCKED: storefront mode has no admin access; theme writes are not possible' };
   if (!/^\d{6,}$/.test(String(themeId ?? ''))) return { ok: false, code: 1, message: `BLOCKED: invalid theme id "${themeId}"` };
   try {
     return evaluateGuard(await listThemes(cfg), themeId);
@@ -45,6 +46,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     cfg = loadStore(store, { scopes: [] });
   } catch (err) {
     console.error(`BLOCKED: ${err.message}`);
+    process.exit(1);
+  }
+  if (cfg.access === 'storefront') {
+    console.error('BLOCKED: storefront mode has no admin access, so no theme writes are possible. Fixes go to a git branch (scripts/fix-branch.js). For the read-only theme check use scripts/check-storefront.js.');
     process.exit(1);
   }
   if (!cfg.domain) {
