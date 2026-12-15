@@ -28,6 +28,7 @@ import { SCORE_FORMULA } from '../lib/findings.js';
 import { designMethods } from './design-phase.js';
 import { recordHistory, fileUrl } from './ops.js';
 import { LiveStory } from './live.js';
+import { ghCredentialArgs } from '../lib/git-auth.js';
 
 /**
  * Make CLI output readable in the dashboard log: drop ANSI codes, box-drawing and block
@@ -343,9 +344,12 @@ export class Session extends EventEmitter {
     return this.afterClone(branch, stamp);
   }
 
-  gitClone(url, branch) {
+  async gitClone(url, branch) {
+    // Git has no saved HTTPS login but the GitHub CLI is logged in: use gh for this clone only.
+    const cred = /^https:\/\/github\.com\//.test(url) ? await ghCredentialArgs() : [];
+    if (cred.length) this.say('Git has no saved login; using the GitHub CLI login for this download');
     return new Promise((resolve, reject) => {
-      const args = ['clone', '--progress', '--single-branch', ...(branch ? ['--branch', branch] : []), '--', url, this.clone];
+      const args = [...cred, 'clone', '--progress', '--single-branch', ...(branch ? ['--branch', branch] : []), '--', url, this.clone];
       const child = this.spawnTracked('git', args, { cwd: ROOT, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
       let tail = '';
       child.stderr.on('data', (d) => {
@@ -965,7 +969,8 @@ export class Session extends EventEmitter {
     (async () => {
       try {
         this.say(`Pushing ${this.branchName} (requested by ${user})`);
-        await exec('git', ['push', '-u', 'origin', `${this.branchName}:refs/heads/${this.branchName}`]);
+        const cred = /^https:\/\/github\.com\//.test(this.git('remote', 'get-url', 'origin')) ? await ghCredentialArgs() : [];
+        await exec('git', [...cred, 'push', '-u', 'origin', `${this.branchName}:refs/heads/${this.branchName}`]);
         const applied = this.fixes.filter((f) => f.status === 'applied');
         const title = `QA fixes: ${this.cfg.name || this.slug} (${applied.length} fix${applied.length > 1 ? 'es' : ''})`;
         const body = [`Fixes from the Shopify QA agent run ${this.id}, approved in the dashboard by ${user}.`, '', ...applied.map((f) => `- ${f.title}${f.summary ? ` — ${f.summary}` : ''}`), '', 'See the final QA report PDF for before/after results. Review before merging.'].join('\n');

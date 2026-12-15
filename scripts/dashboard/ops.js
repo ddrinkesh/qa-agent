@@ -6,6 +6,7 @@ import { chromium } from '@playwright/test';
 import { ROOT } from '../lib/config.js';
 import { STATE_DIR } from '../lib/state.js';
 import { runClaude, extractJson } from '../lib/claude-headless.js';
+import { gitAuthStatus } from '../lib/git-auth.js';
 
 export const DASH_DIR = process.env.QA_DASHBOARD_DIR || path.join(STATE_DIR, 'dashboard');
 
@@ -30,12 +31,13 @@ export async function health({ figma = false } = {}) {
   }
   add('browser', 'Test browser (Chromium)', browserOk ? 'ok' : 'fail', browserOk ? 'installed' : 'missing', 'Run: qa (it installs it), or npx playwright install chromium');
 
-  const [shop, claude, git, gname, gh] = await Promise.all([
+  const [shop, claude, git, gname, gh, gauth] = await Promise.all([
     run('shopify', ['version']),
     run('claude', ['auth', 'status']),
     run('git', ['--version']),
     run('git', ['config', '--global', 'user.name']),
     run('gh', ['auth', 'status']),
+    gitAuthStatus(),
   ]);
   add('shopify', 'Shopify CLI', shop.ok ? 'ok' : 'fail', shop.ok ? shop.out.trim().split('\n').pop() : 'not found', 'Install: npm install -g @shopify/cli. Each store needs one login on this PC: shopify theme list --store <shop>.myshopify.com');
   let cl = null;
@@ -46,6 +48,13 @@ export async function health({ figma = false } = {}) {
   }
   add('claude', 'Claude Code (AI review and fixes)', cl?.loggedIn ? 'ok' : 'fail', cl?.loggedIn ? `logged in${cl.loginExpiresAt ? `, until ${cl.loginExpiresAt.slice(0, 10)}` : ''}` : 'not logged in', 'On this PC run: claude auth login');
   add('git', 'Git', git.ok && gname.out.trim() ? 'ok' : git.ok ? 'warn' : 'fail', git.ok ? `${git.out.trim()}${gname.out.trim() ? `, commits as ${gname.out.trim()}` : ', no user.name'}` : 'not found', 'Set the commit name: git config --global user.name "QA Agent"; private repos need an SSH key or a credential helper on this PC.');
+  add(
+    'gitauth',
+    'GitHub login for git (private repos)',
+    gauth.ok ? 'ok' : 'fail',
+    gauth.ok ? `can download via ${gauth.ways.join(' and ')}` : 'git cannot log in to GitHub: no credential helper, GitHub CLI not logged in, SSH key not accepted',
+    'On this PC run: gh auth login (Narad then uses that login), or add ~/.ssh/id_ed25519.pub to GitHub > Settings > SSH keys',
+  );
   add('github', 'GitHub CLI (optional)', gh.ok ? 'ok' : 'warn', gh.ok ? 'logged in: PRs are created directly' : 'not installed: "Send fixes" pushes the branch and opens the GitHub "Create pull request" page', 'Optional: install gh and run gh auth login');
 
   if (figma) {
