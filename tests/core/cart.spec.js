@@ -48,7 +48,7 @@ test('cart page: quantity, totals, remove, empty state', { tag: ['@functional', 
     if (!line || line.quantity !== 2) {
       // Tracked inventory of 1 can legitimately cap the quantity: then a human must check.
       const capped = !!variant.inventory_management;
-      qa.record({ check: 'K-qty-change', area: 'functional', severity: 'critical', category: capped ? 'needs-human' : 'bug', title: 'Changing quantity in cart does not update the cart', page: '/cart', expected: 'quantity 2', actual: `quantity ${line?.quantity}`, screenshot: await snap(page, qa, 'cart-qty') });
+      qa.record({ check: 'K-qty-change', area: 'functional', severity: 'critical', category: capped ? 'needs-human' : 'bug', title: 'Changing quantity in cart does not update the cart', page: '/cart', expected: 'quantity 2', actual: `quantity ${line?.quantity}`, screenshot: await snap(page, qa, 'cart-qty', [{ target: qa.sel('cart_item_qty'), label: 'Quantity does not update' }]) });
     } else {
       const readSubtotal = async () => money(await page.locator(qa.sel('cart_subtotal')).first().innerText().catch(() => ''));
       // The page re-renders after the cart changed: give the subtotal up to 5 s to update.
@@ -125,7 +125,7 @@ test('checkout entry: reach checkout, then STOP', { tag: ['@functional', '@smoke
   await Promise.all([page.waitForURL(/\/checkouts?\//, { timeout: 30_000 }).catch(() => {}), checkout.click()]);
   const reached = /\/checkouts?\//.test(page.url());
   if (!reached) {
-    qa.record({ check: 'K-checkout-reach', area: 'functional', severity: 'critical', category: 'needs-human', title: 'Checkout button does not reach checkout', page: '/cart', actual: page.url(), screenshot: await snap(page, qa, 'checkout-reach') });
+    qa.record({ check: 'K-checkout-reach', area: 'functional', severity: 'critical', category: 'needs-human', title: 'Checkout button does not reach checkout', page: '/cart', actual: page.url(), screenshot: await snap(page, qa, 'checkout-reach', [{ target: qa.sel('cart_checkout'), label: 'Does not reach checkout' }]) });
   }
   expect(reached, 'reached /checkouts/').toBe(true);
   // Live/client store: stop here. Never pay. (Requests beyond this point are blocked by the safety net.)

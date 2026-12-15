@@ -34,6 +34,8 @@ for (const key of TEMPLATES) {
         evidence: targets.join('\n') + '\n' + (v.nodes[0]?.failureSummary || '').slice(0, 300),
         wcag: v.tags.filter((t) => /^wcag\d/.test(t)).join(', '), fix: v.helpUrl,
         safe_fix: ['image-alt', 'button-name', 'link-name', 'color-contrast', 'label'].includes(v.id),
+        // Mark up to 3 of the failing elements (top-level document only; iframes/shadow DOM have multi-part targets).
+        screenshot: await snap(page, qa, `axe-${v.id}-${key}`, v.nodes.filter((n) => n.target.length === 1).slice(0, 3).map((n, i) => ({ target: String(n.target[0]), label: i ? '' : v.help.slice(0, 40) })), { title: v.help }),
       });
     }
     const blocking = results.violations.filter((v) => ['critical', 'serious'].includes(v.impact));
@@ -96,10 +98,11 @@ test('a11y: tap targets ≥ 24×24 on mobile', { tag: ['@a11y', '@ux'] }, async 
         if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
         // WCAG 2.5.8 exception: inline links inside a sentence
         if (el.tagName === 'A' && getComputedStyle(el).display === 'inline' && el.parentElement && /P|LI|SPAN/.test(el.parentElement.tagName)) continue;
+        if ((r.width < 24 || r.height < 24) && out.length < 3) el.setAttribute('data-qa-small', String(out.length));
         if (r.width < 24 || r.height < 24) out.push(`${el.tagName.toLowerCase()}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label').slice(0, 20)}]` : ''} ${Math.round(r.width)}×${Math.round(r.height)}`);
       }
       return out;
     });
-    if (small.length) qa.record({ check: 'A-target-size', area: 'a11y', severity: 'medium', category: 'bug', title: `${small.length} tap target(s) smaller than 24×24px`, page: p, evidence: small.slice(0, 10).join('\n'), wcag: '2.5.8' });
+    if (small.length) qa.record({ check: 'A-target-size', area: 'a11y', severity: 'medium', category: 'bug', title: `${small.length} tap target(s) smaller than 24×24px`, page: p, evidence: small.slice(0, 10).join('\n'), wcag: '2.5.8', screenshot: await snap(page, qa, `small-targets-${key}`, [0, 1, 2].map((i) => ({ target: `[data-qa-small="${i}"]`, label: i ? '' : 'Too small to tap' }))) });
   }
 });

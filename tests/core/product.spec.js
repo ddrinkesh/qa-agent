@@ -61,7 +61,7 @@ test('product: variant selection updates URL, price, availability', { tag: ['@fu
   if (v && btn) {
     const disabled = await btn.isDisabled();
     if (!v.available && !disabled) qa.record({ check: 'P-soldout-enabled', area: 'functional', severity: 'high', category: 'bug', title: 'Sold-out variant still has an enabled Add to cart button', page: path, evidence: `variant ${v.id}` });
-    if (v.available && disabled) qa.record({ check: 'P-available-disabled', area: 'functional', severity: 'critical', category: 'bug', title: 'Available variant has a disabled Add to cart button', page: path, evidence: `variant ${v.id}`, screenshot: await snap(page, qa, 'atc-disabled') });
+    if (v.available && disabled) qa.record({ check: 'P-available-disabled', area: 'functional', severity: 'critical', category: 'bug', title: 'Available variant has a disabled Add to cart button', page: path, evidence: `variant ${v.id}`, screenshot: await snap(page, qa, 'atc-disabled', [{ target: qa.sel('add_to_cart'), label: 'Disabled but in stock' }]) });
     // Price shows the variant price (exact amount; the theme may re-render it after the URL change)
     const readPrice = async () => (await page.locator(qa.sel('price')).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
     await pollUntil(async () => priceShown(await readPrice(), v.price), { timeout: 5000 });
@@ -101,7 +101,7 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
     qa.record({
       check: 'P-atc', area: 'functional', severity: 'critical', category: 'bug', title: 'Add to cart does not add the item',
       page: path, steps: ['Open product', 'Click Add to cart'], expected: `cart item_count > ${before}`, actual: `item_count ${after}; /cart/add status ${resp?.status() ?? 'no request'}`,
-      screenshot: await snap(page, qa, 'atc-fail'),
+      screenshot: await snap(page, qa, 'atc-fail', [{ target: btn, label: 'Adds nothing' }], { title: 'Add to cart does not add the item' }),
     });
   }
   expect(after, 'cart count after add to cart').toBeGreaterThan(before);
@@ -109,7 +109,7 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
   // UI feedback: drawer / notification / redirect / count bubble
   // Polled for up to 3 s: drawers and notifications open after the add response.
   const feedback = await pollUntil(async () => isCartPage(page) || !!(await firstVisible(page, `${qa.sel('cart_drawer')}, ${qa.sel('cart_notification')}`, { timeout: 500 })) || !!(await firstVisible(page, qa.sel('cart_count'), { timeout: 500 })), { timeout: 3000 });
-  if (!feedback) qa.record({ check: 'P-atc-feedback', area: 'ux', severity: 'high', category: 'bug', title: 'No visible feedback after Add to cart', page: path, screenshot: await snap(page, qa, 'atc-feedback') });
+  if (!feedback) qa.record({ check: 'P-atc-feedback', area: 'ux', severity: 'high', category: 'bug', title: 'No visible feedback after Add to cart', page: path, screenshot: await snap(page, qa, 'atc-feedback', [{ target: btn, label: 'No feedback after tap' }]) });
 
   const countEl = await firstVisible(page, qa.sel('cart_count'), { timeout: 1000 });
   if (countEl) {

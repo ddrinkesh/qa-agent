@@ -18,12 +18,13 @@ test('ux: no intrusive pop-up on first mobile load', { tag: ['@ux'] }, async ({ 
       const r = el.getBoundingClientRect();
       const area = (Math.min(r.right, vw) - Math.max(r.left, 0)) * (Math.min(r.bottom, vh) - Math.max(r.top, 0));
       const share = area / (vw * vh);
-      if (share > 0.3 && (!best || share > best.share)) best = { share, desc: el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '') };
+      if (share > 0.3 && (!best || share > best.share)) best = { el, share, desc: el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '') };
     }
-    return best;
+    if (best) best.el.setAttribute('data-qa-popup', '1');
+    return best && { share: best.share, desc: best.desc };
   });
   if (cover && !/header|menu-drawer|cookie|consent|shopify-pc/i.test(cover.desc)) {
-    qa.record({ check: 'U-intrusive-popup', area: 'ux', severity: 'medium', category: 'app', title: `Pop-up covers ${Math.round(cover.share * 100)}% of the mobile screen on first load`, page: p, evidence: cover.desc, fix: 'Delay the pop-up (exit intent / scroll) or make it a small banner on mobile. Name the app.', screenshot: await snap(page, qa, 'popup') });
+    qa.record({ check: 'U-intrusive-popup', area: 'ux', severity: 'medium', category: 'app', title: `Pop-up covers ${Math.round(cover.share * 100)}% of the mobile screen on first load`, page: p, evidence: cover.desc, fix: 'Delay the pop-up (exit intent / scroll) or make it a small banner on mobile. Name the app.', screenshot: await snap(page, qa, 'popup', [{ target: '[data-qa-popup="1"]', label: `Covers ${Math.round(cover.share * 100)}% of the screen` }]) });
   }
 });
 
@@ -34,7 +35,7 @@ test('ux: main CTA visible above the fold on product', { tag: ['@ux'] }, async (
   if (!(await btn.count())) return;
   const box = await btn.boundingBox();
   const vh = page.viewportSize().height;
-  if (box && box.y > vh * 1.6) qa.record({ check: 'U-atc-fold', area: 'ux', severity: 'low', category: 'needs-human', title: `Add to cart is ${Math.round(box.y)}px down (viewport ${vh}px)`, page: p, fix: 'Consider moving price/ATC up or a sticky add-to-cart on mobile.', screenshot: await snap(page, qa, 'atc-fold') });
+  if (box && box.y > vh * 1.6) qa.record({ check: 'U-atc-fold', area: 'ux', severity: 'low', category: 'needs-human', title: `Add to cart is ${Math.round(box.y)}px down (viewport ${vh}px)`, page: p, fix: 'Consider moving price/ATC up or a sticky add-to-cart on mobile.', screenshot: await snap(page, qa, 'atc-fold', [{ target: btn, label: 'Add to cart is down here' }]) });
 });
 
 test('analytics: page_view fires once per tracker', { tag: ['@ux', '@security'] }, async ({ page, qa, monitor }) => {

@@ -1,6 +1,8 @@
 // QA-CHECKLIST.md §1 Global (every page) + §11 overflow. One URL per template, every device.
 import { test, expect, gotoTemplate, firstVisible, snap, isThirdParty } from '../support/fixtures.js';
+import { sweepLayout } from '../support/layout-sweep.js';
 
+const PAGE_NAMES = { home: 'Home page', collection: 'Collection page', product: 'Product page', cart: 'Cart page', search: 'Search page', blog_article: 'Blog post', page: 'Content page', list_collections: 'All collections page' };
 const TEMPLATES = ['home', 'collection', 'product', 'cart', 'search', 'blog_article', 'page', 'list_collections'];
 
 for (const key of TEMPLATES) {
@@ -44,22 +46,9 @@ for (const key of TEMPLATES) {
     );
     for (const src of broken) qa.record({ check: 'G-broken-image', area: 'functional', severity: 'medium', category: 'needs-human', title: 'Broken image', page: path, evidence: src });
 
-    // Horizontal scroll / overflow (§11)
-    const overflow = await page.evaluate(() => {
-      const w = document.documentElement.clientWidth;
-      if (document.documentElement.scrollWidth <= w + 1) return null;
-      const culprits = [...document.querySelectorAll('body *')]
-        .filter((el) => {
-          const r = el.getBoundingClientRect();
-          return r.right > w + 1 && r.width > 0 && getComputedStyle(el).position !== 'fixed';
-        })
-        .slice(0, 5)
-        .map((el) => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
-      return { scrollWidth: document.documentElement.scrollWidth, clientWidth: w, culprits };
-    });
-    if (overflow) {
-      qa.record({ check: 'G-horizontal-scroll', area: 'design', severity: qa.device === 'mobile' ? 'high' : 'medium', category: 'bug', title: 'Horizontal scroll (content wider than viewport)', page: path, actual: `scrollWidth ${overflow.scrollWidth} > ${overflow.clientWidth}`, evidence: overflow.culprits.join(', '), screenshot: await snap(page, qa, `overflow-${key}`) });
-    }
+    // Layout sweep (§11): sideways scroll, overlapping or cut-off text, stretched images,
+    // covered buttons, sticky bars. Each finding gets a marked screenshot.
+    await sweepLayout(page, qa, { where: PAGE_NAMES[key] || key, page: path });
 
     if (monitor.blocked.length) qa.record({ check: 'G-blocked-request', area: 'functional', severity: 'low', category: 'needs-human', title: 'Safety net blocked a write request during page load', page: path, evidence: monitor.blocked });
   });
@@ -79,11 +68,11 @@ test('global: header, logo, menu, footer', { tag: ['@functional'] }, async ({ pa
   if (qa.device === 'mobile' || qa.device === 'tablet') {
     const toggle = await firstVisible(page, qa.sel('menu_toggle'));
     if (!toggle) {
-      qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'needs-human', title: 'Mobile menu toggle not found', page: '/', screenshot: await snap(page, qa, 'menu-toggle') });
+      qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'needs-human', title: 'Mobile menu toggle not found', page: '/', screenshot: await snap(page, qa, 'menu-toggle', [{ target: page.locator(qa.sel('header')).first(), label: 'No menu button here' }]) });
     } else {
       await toggle.click();
       const drawer = await firstVisible(page, qa.sel('menu_drawer'), { timeout: 4000 });
-      if (!drawer) qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'bug', title: 'Mobile menu does not open', page: '/', screenshot: await snap(page, qa, 'menu-open') });
+      if (!drawer) qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'bug', title: 'Mobile menu does not open', page: '/', screenshot: await snap(page, qa, 'menu-open', [{ target: toggle, label: 'Tapped: nothing opened' }]) });
       else {
         const links = await drawer.locator('a[href]').count();
         expect.soft(links, 'menu drawer has links').toBeGreaterThan(0);
