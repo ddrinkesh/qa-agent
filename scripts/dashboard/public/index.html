@@ -815,7 +815,7 @@ async function boot() {
 }
 // ---------- your name: asked once, saved on this computer, changeable from the top bar ----------
 const NAME_RULE = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,39}$/u;
-const nameField = (value = '') => `<div><label class="lbl" for="yourName">Your name</label><input type="text" id="yourName" value="${esc(value)}" maxlength="40" autocomplete="name" placeholder="e.g. Rinkesh" required></div>`;
+const nameField = (value = '') => `<div><label class="lbl" for="yourName">Your name</label><input type="text" id="yourName" value="${esc(value)}" maxlength="40" autocomplete="name" placeholder="e.g. Gabbar" required></div>`;
 async function saveName(input, button) {
   const name = input.value.replace(/\s+/g, ' ').trim();
   if (!NAME_RULE.test(name)) { toast('Use 1–40 letters or digits (space, dot, dash, underscore and apostrophe are fine).'); input.focus(); return false; }
@@ -852,7 +852,7 @@ function askName() {
       <p class="sub">I’m Narad. Before we travel the three worlds together, tell me what to call you.</p>
       <div class="hello" id="hello">${narad('ask', 62)}<div class="bubble" id="helloTxt" aria-live="polite">Pranam! And you are…?</div></div>
       <form id="nameForm" novalidate>
-        <div><label class="lbl" for="yourName">Your name</label><input type="text" id="yourName" maxlength="40" autocomplete="name" placeholder="e.g. Rinkesh" required>
+        <div><label class="lbl" for="yourName">Your name</label><input type="text" id="yourName" maxlength="40" autocomplete="name" placeholder="e.g. Gabbar" required>
           <div class="field-foot"><span id="nameHint">Letters, digits and spaces</span><span id="nameCount">0/40</span></div></div>
         <button class="btn coral big" id="nameSave" type="submit" disabled>Let’s begin →</button>
       </form>
