@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
-# Start the Shopify QA dashboard and open it in the browser.
-#   qa            office network (HTTPS, team logins)
-#   qa --local    this PC only, no login
+# Start the Shopify QA dashboard (this PC only, http://localhost) and open it in the browser.
 # Installs missing dependencies on first use. Safe to run twice: if the dashboard
 # is already running, it only opens the browser.
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 cd "$HERE"
 PORT="${QA_DASHBOARD_PORT:-4317}"
-SCHEME=https
-for a in "$@"; do [ "$a" = "--local" ] && SCHEME=http; done
-URL="$SCHEME://localhost:$PORT/"
+URL="http://localhost:$PORT/"
 
 open_url() { (xdg-open "$1" >/dev/null 2>&1 || open "$1" >/dev/null 2>&1 || echo "Open $1 in your browser") & }
 
-if curl -sk --max-time 2 "$URL/api/me" >/dev/null 2>&1; then
+if curl -s --max-time 2 "$URL/api/me" >/dev/null 2>&1; then
   echo "Narad (QA dashboard) is already running: $URL"
   open_url "$URL"
   sleep 1

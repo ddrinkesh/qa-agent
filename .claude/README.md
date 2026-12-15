@@ -68,24 +68,23 @@ local_theme_path: ../client-y-theme
 
 ## Dashboard (repo + store link → PDF → pick fixes → final PDF)
 
-Start it with the **Shopify QA** desktop icon or the `qa` command. One-time install on the QA PC:
+Start it with the **Shopify QA** desktop icon or the `qa` command. Each PC runs its own copy. One-time install on each PC:
 
 ```bash
 npm run install-launcher        # adds `qa` (~/.local/bin) and the desktop icon
-qa                              # office network: https://<qa-pc>:4317/, team logins
-qa --local                      # this PC only: http://localhost:4317/, no login
+qa                              # this PC only: http://localhost:4317/
 ```
 
 If the dashboard is already running, `qa` only opens the browser. On first start it installs missing npm packages and Chromium.
 
-**Office network mode** (default):
-- HTTPS with a self-signed certificate (`.qa-state/dashboard/tls/`). Browsers warn once; choose Advanced → Proceed.
-- Accounts are in `.qa-state/dashboard/users.json` (scrypt hashes). The first admin is created in the browser **on the QA PC itself**, or with `npm run qa-users -- add <name> --admin`. Admins add or remove people with the **Team** button, or with `npm run qa-users -- list | add <name> [--admin] | remove <name>`.
-- Session cookie (HttpOnly, SameSite=Strict, 12 h) plus a CSRF header on every POST. Host and Origin allow-list (QA PC name, LAN IPs, localhost; add more with `--host-name a,b`). 5 failed logins from one IP lock logins for 10 minutes.
-- Every login, run, approval and push is logged in `.qa-state/dashboard/audit.log` (Team → Activity log).
-- One QA run at a time. Everyone logged in sees the same run and who started it.
+**This PC only:**
+- The dashboard listens on `127.0.0.1` over plain HTTP. Other computers cannot reach it, so there are no accounts or logins.
+- Other web sites open in the same browser can still send requests to localhost. The dashboard refuses them: Host allow-list (`localhost`, `127.0.0.1`), Origin check and a CSRF token (new on every start) on every POST, cross-site GETs refused.
+- On first open the dashboard asks for your name, once. It is saved in `.qa-state/dashboard/profile.json` and shown as "Started by" on runs. Change it any time with the name button in the top bar. Until a name is set, the system user name is used.
+- Every run, approval, push, stop and name change is logged in `.qa-state/dashboard/audit.log`, with that name.
+- One QA run at a time.
 
-**Setup check** (button at the top) shows what the QA PC needs: Node, Chromium, Shopify CLI, Claude login, git, optional `gh`, openssl, and Figma (tested on request). Logins to Shopify, Claude, git and Figma happen once, on the QA PC.
+**Setup check** (button at the top) shows what this PC needs: Node, Chromium, Shopify CLI, Claude login, git, optional `gh`, and Figma (tested on request). Logins to Shopify, Claude, git and Figma happen once, on each PC.
 
 The flow has **one stop**:
 1. Paste the theme repo link, the store link (`<shop>.myshopify.com`, an admin link or the public domain) and optional design links. Branch, store config, checks, screen sizes and AI review are under "More options". Recent projects have a **Run again** button.
