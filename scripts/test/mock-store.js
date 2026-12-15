@@ -4,6 +4,8 @@
 //   - home hero image is lazy-loaded            → H-hero-lazy
 //   - home has an <img> without alt              → axe image-alt
 //   - search page reflects q without escaping   → B6-search-xss (Critical)
+//   - about page: text on text, stretched image, button under a layer, cut-off button text
+//                                                → L-text-overlap, L-image-stretched, L-covered-control, L-text-clipped
 // Usage: node scripts/test/mock-store.js [port]
 import http from 'node:http';
 
@@ -22,6 +24,7 @@ const PRODUCT = {
   ],
 };
 const SIMPLE = { id: 2, title: 'Simple Mug', handle: 'simple-mug', available: true, variants: [{ id: 201, title: 'Default', price: 1500, available: true, inventory_management: null }] };
+const STRETCH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGN4pmKdF/YDAAn5AwKrClHQAAAAAElFTkSuQmCC';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 function cartFor(req, res) {
@@ -142,7 +145,14 @@ document.querySelectorAll('cart-remove-button a').forEach(a=>a.addEventListener(
     const card = (pr) => `<li class="grid__item"><div class="card-wrapper product-card-wrapper"><a href="/products/${pr.handle}">${pr.title}</a><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="${pr.title}" width="100" height="100"><span class="price">$${(pr.variants[0].price / 100).toFixed(2)}</span></div></li>`;
     return html(200, layout('Collection', `<h1>Tees</h1><select name="sort_by" aria-label="Sort" onchange="location.search='?sort_by='+this.value"><option value="manual">Featured</option><option value="price-ascending">Price</option></select><ul>${card(PRODUCT)}${card(SIMPLE)}</ul>`, items));
   }
-  if (p === '/pages/about') return html(200, layout('About', '<h1>About us</h1><p>We sell tees.</p>', items));
+  if (p === '/pages/about') {
+    // DELIBERATE LAYOUT BUGS (found by the layout sweep, not by the shopper walk)
+    return html(200, layout('About', `<h1>About us</h1><p>We sell tees.</p>
+<div style="position:relative;max-width:320px"><p style="margin:0;font-size:18px">Free shipping on every order</p><p style="position:absolute;top:4px;left:12px;margin:0;font-size:18px">Returns within 30 days</p></div>
+<img src="${STRETCH}" width="120" height="120" alt="Team photo">
+<div style="position:relative;display:inline-block;margin-top:20px"><button type="button">Contact us</button><div style="position:absolute;inset:-4px;background:rgba(255,255,255,.02)"></div></div>
+<p><button type="button" style="width:90px;height:22px;overflow:hidden;font-size:16px;line-height:20px">Subscribe to our newsletter today</button></p>`, items));
+  }
   if (p === '/' || p === '') {
     // DELIBERATE BUGS: lazy hero, missing alt
     return html(200, layout('Home', `<h1>Welcome</h1><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='400'/%3E" width="800" height="400" loading="lazy" alt="Hero"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"><a href="/products/test-tee">Shop the tee</a>`, items));

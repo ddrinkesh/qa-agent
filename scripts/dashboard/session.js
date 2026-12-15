@@ -6,7 +6,7 @@
 // - the only Shopify write is `shopify theme dev` to the CLI's own development theme;
 //   guard() must confirm its role is not "main" before any check runs, else theme dev is stopped;
 // - fixes are local git commits in work/<store>/clone-<stamp>/ on a new qa-fix/ branch; the only push is
-//   sendToGitHub(), started by a logged-in user's confirmed click: that branch only, then a PR;
+//   sendToGitHub(), started by the user's confirmed click in the dashboard: that branch only, then a PR;
 // - risky fixes can be previewed (patch + diff) before approval; nothing is committed before approval;
 // - no deletions, no settings_data.json, no new files are committed without review.
 import fs from 'node:fs';

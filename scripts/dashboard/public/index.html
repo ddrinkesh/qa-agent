@@ -32,7 +32,6 @@ a{color:var(--violet);font-weight:700}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:19px}
 .motto{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:baseline;background:#fff;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700;color:var(--muted);box-shadow:inset 0 0 0 2px var(--line);margin-bottom:10px}
 .motto b{color:var(--violet);font-weight:900}
-.login .motto{margin:10px 0 0}
 .brand small{display:block;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.3px}
 /* logo: badge mark with the three worlds in orbit, gradient wordmark */
 .brand{gap:11px}
@@ -54,14 +53,10 @@ a{color:var(--violet);font-weight:700}
 .top .right{margin-left:auto;display:flex;gap:8px;align-items:center}
 .chip-btn{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:rgba(255,255,255,.75);backdrop-filter:blur(8px);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;font-weight:800;color:var(--ink);cursor:pointer;transition:transform .15s,box-shadow .2s}
 .chip-btn:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
-.avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--coral));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;cursor:pointer;border:none;font:inherit;font-weight:900}
 .light{width:10px;height:10px;border-radius:50%;background:#C9C3D9;display:inline-block;flex:none}
 .light.run{background:var(--violet);box-shadow:0 0 0 4px var(--violet-soft);animation:pulse 1.4s ease-in-out infinite}.light.wait{background:var(--sun);box-shadow:0 0 0 4px var(--sun-soft);animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px transparent}}
 .light.ok{background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}.light.warn{background:var(--sun);box-shadow:0 0 0 4px var(--sun-soft)}.light.fail{background:var(--crit);box-shadow:0 0 0 4px #FDE3E3}
-.menu{position:absolute;right:0;top:44px;background:#fff;border-radius:16px;box-shadow:var(--shadow);border:1px solid var(--line);padding:6px;min-width:180px;z-index:30}
-.menu button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-weight:700;padding:9px 12px;border-radius:10px;cursor:pointer;color:var(--ink)}
-.menu button:hover{background:var(--soft)}
 
 /* cards & buttons */
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:26px;border:1px solid rgba(240,230,216,.8)}
@@ -71,6 +66,7 @@ a{color:var(--violet);font-weight:700}
 .btn.coral{background:linear-gradient(135deg,var(--coral),#FF8A5C);color:#fff;box-shadow:0 10px 24px -10px rgba(255,107,74,.8)}
 .btn.green{background:linear-gradient(135deg,#22A563,#3CC17E);color:#fff;box-shadow:0 10px 24px -10px rgba(34,165,99,.8)}
 .btn.ghost{background:transparent;box-shadow:none;color:var(--muted)}
+.btn.danger{background:linear-gradient(135deg,#E5243B,#FF5A6E);color:#fff;box-shadow:0 10px 24px -10px rgba(229,36,59,.75)}
 .btn.ghost:hover{color:var(--ink);background:rgba(255,255,255,.6)}
 .btn.big{padding:17px 30px;font-size:18px;border-radius:20px}
 .btn.small{padding:8px 14px;font-size:14px;border-radius:12px}
@@ -96,7 +92,7 @@ label.lbl{display:block;font-weight:800;margin:0 0 8px}
 .narad .note{opacity:0;animation:note 2.8s ease-out infinite}
 .narad .note.n2{animation-delay:1.4s}
 .narad.happy .note{animation-duration:1.4s}.narad.happy .note.n2{animation-delay:.7s}
-.hero .narad:hover .note,.login .narad:hover .note{animation-duration:1s}.hero .narad:hover .note.n2,.login .narad:hover .note.n2{animation-delay:.5s}
+.hero .narad:hover .note{animation-duration:1s}.hero .narad:hover .note.n2{animation-delay:.5s}
 .narad.think .glass{transform-origin:104px 84px;animation:scan 2.4s ease-in-out infinite}
 .narad.happy .body{animation:hop .9s ease-in-out infinite}
 .narad.wave .arm-r{transform-origin:86px 100px;animation:waver 1.3s ease-in-out infinite}
@@ -345,6 +341,20 @@ pre.diff .add{color:#7EE2A8}pre.diff .del{color:#FF9C8A}pre.diff .hunk{color:#9D
 @keyframes fadein{from{opacity:0}}
 .modal .box{background:#fff;border-radius:26px;padding:28px;max-width:600px;width:92vw;max-height:88vh;overflow:auto;box-shadow:0 30px 80px rgba(42,34,80,.35);animation:popin .3s cubic-bezier(.2,1.4,.4,1) both}
 .modal h2{margin-bottom:6px}
+/* yes/no questions: Narad asks, two clear buttons */
+.ask-modal .box{max-width:440px;padding:30px 30px 24px;text-align:center;position:relative;overflow:hidden}
+.ask-modal .box{background:radial-gradient(320px 130px at 50% 0,#EEE9FF,transparent 75%) no-repeat,#fff}
+.ask-modal .box.danger{background:radial-gradient(320px 130px at 50% 0,#FFE4E0,transparent 75%) no-repeat,#fff}
+.ask-art{position:relative;display:inline-block;margin:0 auto 6px}
+.ask-art .narad{margin:0 auto}
+.ask-badge{position:absolute;right:-6px;bottom:8px;width:38px;height:38px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:20px;box-shadow:0 6px 16px rgba(42,34,80,.2);animation:popin .4s .15s cubic-bezier(.2,1.6,.4,1) both}
+.ask h2{font-size:23px;line-height:1.2;margin:4px 0 8px}
+.ask-text{color:var(--muted);font-weight:600;font-size:15.5px;line-height:1.5;margin:0 auto;max-width:340px}
+.ask-row{display:flex;gap:10px;justify-content:center;margin-top:24px}
+.ask-row .btn{flex:1;max-width:190px}
+.ask-row .btn.ghost{background:#F4F1FB;color:var(--ink)}
+.ask-row .btn.ghost:hover{background:#ECE7FA}
+@media (max-width:480px){.ask-row{flex-direction:column-reverse}.ask-row .btn{max-width:none}}
 .modal .row{display:flex;gap:10px;align-items:center;margin-top:20px}.modal .row .spacer{flex:1}
 .check{display:grid;grid-template-columns:24px 1fr;gap:4px 12px;padding:12px 0;border-top:1.5px solid var(--line)}
 .check .light{margin-top:7px}
@@ -364,10 +374,7 @@ table.plain td,table.plain th{text-align:left;padding:8px;border-top:1.5px solid
 @media (max-width:860px){#zoom .zbar .hint{display:none}}
 .confetti{position:fixed;top:-12px;width:9px;height:15px;z-index:80;border-radius:3px;animation:fall linear forwards;pointer-events:none}
 @keyframes fall{to{transform:translateY(106vh) rotate(760deg)}}
-.login{max-width:460px;margin:50px auto 0;text-align:center}
-.login .narad{margin:0 auto 6px}
-.login .card{text-align:left;display:grid;gap:14px;margin-top:18px}
-/* login: the three worlds on the left, the form on the right */
+/* welcome (asks the name once): the three worlds on the left, the form on the right */
 .gate.screen{padding:0}
 .gate{display:grid;align-items:stretch;grid-template-columns:1.15fr 1fr;max-width:1080px;margin:22px auto 0;background:#fff;border-radius:34px;box-shadow:0 30px 80px -30px rgba(42,34,80,.35);overflow:hidden}
 .stage{position:relative;padding:40px 40px 34px;color:#fff;background:radial-gradient(1200px 500px at 110% -10%,#8A6BFF 0,transparent 55%),radial-gradient(700px 400px at -20% 120%,#FF6B4A55 0,transparent 60%),linear-gradient(160deg,#2A2250,#3B2C8F);overflow:hidden}
@@ -410,14 +417,20 @@ table.plain td,table.plain th{text-align:left;padding:8px;border-top:1.5px solid
 .door h1{font-size:32px;margin:0}
 .door .sub{color:var(--muted);font-weight:600;font-size:16px;margin:6px 0 24px}
 .door form{display:grid;gap:16px}
-.door .pw{position:relative}
-.door .pw button{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:0;background:none;font:inherit;font-size:13px;font-weight:800;color:var(--violet);cursor:pointer;padding:6px 8px;border-radius:8px}
-.door .pw input{padding-right:70px}
-.door .help{font-size:13.5px;font-weight:600;color:var(--muted);text-align:center;margin-top:4px}
 .door .lock{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:22px;padding-top:18px;border-top:1.5px solid var(--line);font-size:12.5px;font-weight:700;color:var(--muted)}
 .stage .narad{cursor:pointer}
 @media (max-width:860px){.gate{grid-template-columns:1fr;margin-top:8px}.stage{padding:28px 24px}.stage h2{font-size:30px}.world{height:210px}.dev.desk .scr{width:110px;height:72px}.dev.tab .scr{width:62px;height:82px}.dev.phone .scr{width:40px;height:74px}.door{padding:32px 24px;order:-1}.stage .khabar,.stage .khabar-h{display:none}}
 @media (prefers-reduced-motion:reduce){.world .flyer{left:50%}.dev b{opacity:1}}
+.door .step{align-self:flex-start;display:inline-flex;gap:6px;align-items:center;font-size:11.5px;font-weight:900;letter-spacing:1px;text-transform:uppercase;color:var(--violet);background:var(--violet-soft);border-radius:999px;padding:5px 12px;margin-bottom:14px}
+.door .hello{display:flex;align-items:center;gap:12px;margin:0 0 20px}
+.door .hello .narad{flex:none;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.door .hello.ready .narad{transform:translateY(-3px) rotate(-4deg)}
+.door .hello .bubble{flex:1;font-size:16px;padding:13px 16px;min-height:50px}
+.door .hello .bubble b{background:linear-gradient(90deg,var(--violet),var(--coral));-webkit-background-clip:text;background-clip:text;color:transparent;word-break:break-word}
+.door .hello .bubble.pop{animation:popin .25s ease-out}
+.door .field-foot{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:6px}
+.door .field-foot .bad{color:var(--crit)}
+.door .btn[disabled]{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
 
 @media (max-width:860px){
   h1{font-size:27px}.hero{grid-template-columns:1fr;text-align:center}.hero .narad{margin:0 auto}.how{grid-template-columns:1fr 1fr}
@@ -475,8 +488,8 @@ table.plain td,table.plain th{text-align:left;padding:8px;border-top:1.5px solid
   <g class="mk-orbit" clip-path="url(#mkFront)"><g transform="translate(24 28)"><g class="mx" style="animation-delay:0s"><g class="my" style="animation-delay:-1.5s"><circle r="3.3" fill="#22B8A7" stroke="#fff" stroke-width="1.2"/></g></g></g><g transform="translate(24 28)"><g class="mx" style="animation-delay:-2s"><g class="my" style="animation-delay:-3.5s"><circle r="3.3" fill="#FF6B4A" stroke="#fff" stroke-width="1.2"/></g></g></g><g transform="translate(24 28)"><g class="mx" style="animation-delay:-4s"><g class="my" style="animation-delay:-5.5s"><circle r="3.3" fill="#FFC23D" stroke="#fff" stroke-width="1.2"/></g></g></g></g>
 </svg></span><div class="word"><span class="name">Narad</span><small>Teeno lok ki khabar</small></div></div>
     <div class="right hidden" id="topRight">
+      <button class="chip-btn" id="nameBtn" title="Change your name"><span aria-hidden="true">👤</span><span id="nameTxt"></span></button>
       <button class="chip-btn" id="setupBtn"><span class="light" id="setupLight"></span><span id="setupTxt">Checking this computer…</span></button>
-      <div style="position:relative"><button class="avatar" id="avatar"></button><div class="menu hidden" id="menu"><div style="padding:8px 12px;font-weight:800" id="menuName"></div><button id="teamBtn">👥 Team</button><button id="logoutBtn">↩ Log out</button></div></div>
     </div>
   </div>
   <main id="app"></main>
@@ -520,11 +533,11 @@ let errSig = '';
 
 // ---------- Narad, the guide ----------
 // Dynamic Dreamz logo, from assets/dynamic-dreamz-logo.svg as a data URI (the page's
-// CSP allows data: images, and the logo shows on the login screen before any session).
+// CSP allows data: images).
 const DD_LOGO = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjU3IiBoZWlnaHQ9IjM5IiB2aWV3Qm94PSIwIDAgMjU3IDM5IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8ZyBjbGlwLXBhdGg9InVybCgjY2xpcDBfMjE3MTZfNjA3MSkiPgo8cGF0aCBkPSJNMjcuMzkwNSAyOC42MDk0QzI2LjYzMTIgMjguNjA5NCAyNS44MzkyIDI4LjQzNTkgMjUuMDE0MiAyOC4wODk1TDI1LjUzNCAyNS4zNDgxQzI2LjE2MSAyNS42NDcyIDI2LjY4ODggMjUuNzk3MSAyNy4xMTgxIDI1Ljc5NzFDMjcuNjI5NiAyNS43OTcxIDI4LjAxMzEgMjUuNjM5NCAyOC4yNjkyIDI1LjMyNDRDMjguNTI0OSAyNS4wMDkyIDI4LjgwMTMgMjQuNDU3OCAyOS4wOTgzIDIzLjY3MDJMMjQuMTIzIDExLjE5MjFMMjcuNzM3IDEwLjkwODZMMzAuNzgxNiAxOS42MjlMMzMuNjAzNCAxMS4xNDQ5SDM3LjA0NDFDMzUuOTk3NiAxNC4xNzUyIDM0Ljg4NzcgMTcuMTg1IDMzLjcxNDggMjAuMTcyNkMzMi41NTE0IDIzLjEzNDcgMzEuNjQ3OSAyNS4xNjY3IDMxLjAwNDQgMjYuMjY5OEMzMC41NDIyIDI3LjA1NzQgMzAuMDI2NyAyNy42NDQyIDI5LjQ1NzQgMjguMDMwNEMyOC44ODggMjguNDE2MyAyOC4xOTg4IDI4LjYwOTQgMjcuMzkwNSAyOC42MDk0Wk0zOC45OTk0IDExLjE0NDlINDIuNDE1M1YxMy4yNDgyQzQyLjk0MzIgMTIuNDEzMyA0My41NTM5IDExLjc5ODggNDQuMjQ3IDExLjQwNDhDNDQuOTQgMTEuMDExMiA0NS43NDgzIDEwLjgxNCA0Ni42NzI4IDEwLjgxNEM0OC4wNDIzIDEwLjgxNCA0OS4xMTQ4IDExLjIwNCA0OS44OTA3IDExLjk4MzhDNTAuNjY2MSAxMi43NjM4IDUxLjA1NCAxMy44NDcxIDUxLjA1NCAxNS4yMzM0VjIzLjMxNTdINDcuNTYzOFYxNS43NTMyQzQ3LjU2MzggMTUuMTIzMiA0Ny4zOTg2IDE0LjYzMDcgNDcuMDY4NyAxNC4yNzYyQzQ2LjczODQgMTMuOTIxNyA0Ni4yOTI5IDEzLjc0NDUgNDUuNzMyIDEzLjc0NDVDNDUuMDcxOCAxMy43NDQ1IDQ0LjQ0NDkgMTMuOTgwOCA0My44NTA4IDE0LjQ1MzRDNDMuMjU2NyAxNC45MjYxIDQyLjgwMjcgMTUuNTI1IDQyLjQ4OTQgMTYuMjQ5NVYyMy4zMTU3SDM4Ljk5OTNMMzguOTk5NCAxMS4xNDQ5Wk01Ny45NTk5IDIzLjY3MDFDNTYuNjM5NCAyMy42NzAxIDU1LjU5MTYgMjMuMTM0NyA1NC44MTYyIDIyLjA2MzFDNTQuMDQwMyAyMC45OTE4IDUzLjY1MjggMTkuNTM0MyA1My42NTI4IDE3LjY5MUM1My42NTI4IDE1LjQ1NDEgNTQuMjQ2OSAxMy43NDg1IDU1LjQzNSAxMi41NzQ1QzU2LjYyMzIgMTEuNDAxIDU4LjMzMTEgMTAuODEzOSA2MC41NTg4IDEwLjgxMzlDNjEuODEyOCAxMC44MTM5IDYzLjI4MTcgMTEuMDAzIDY0Ljk2NDkgMTEuMzgxMlYyMy4zMTU2SDYxLjY0OEw2MS43MjIzIDIxLjM3NzdINjEuNjIzM0M2MS4xOTM5IDIyLjExODUgNjAuNjcwMiAyMi42ODU3IDYwLjA1MTUgMjMuMDc5M0M1OS40MzI2IDIzLjQ3MjkgNTguNzM1NCAyMy42NzAxIDU3Ljk1OTkgMjMuNjcwMVpNNTguNzAyNCAyMC43NjMzQzU5LjIxMzcgMjAuNzYzMyA1OS43MTczIDIwLjUwMzMgNjAuMjEyMyAxOS45ODM0QzYwLjcwNzQgMTkuNDYzNSA2MS4xNjkyIDE4Ljc3MDQgNjEuNTk4NSAxNy45MDM3VjEzLjkzMzVDNjEuMDcwMSAxMy43OTE2IDYwLjU0MjMgMTMuNzIwOCA2MC4wMTQzIDEzLjcyMDhDNTkuMDI0MSAxMy43MjA4IDU4LjI3NzMgMTQuMDQzOSA1Ny43NzQxIDE0LjY4OTdDNTcuMjcwNiAxNS4zMzU5IDU3LjAxOTIgMTYuMjg4OSA1Ny4wMTkyIDE3LjU0OTNDNTcuMDE5MiAxOC41NDE4IDU3LjE2NzggMTkuMzI1OCA1Ny40NjQ4IDE5LjkwMDdDNTcuNzYxOCAyMC40NzYgNTguMTc0MSAyMC43NjMzIDU4LjcwMjQgMjAuNzYzM1pNNjguMzU1NiAxMS4xNDQ5SDcxLjc3MTVWMTMuMDM1NEM3Mi43Nzc4IDExLjU1NDggNzQuMTM5MiAxMC44MTQxIDc1Ljg1NTcgMTAuODE0MUM3Ni44MjkyIDEwLjgxNDEgNzcuNjU4NCAxMS4wMzA3IDc4LjM0MzQgMTEuNDY0Qzc5LjAyOCAxMS44OTc0IDc5LjUyNzIgMTIuNTE1NiA3OS44NDA5IDEzLjMxOTFDODAuNDE4MyAxMi40NTI4IDgxLjA2NjEgMTEuODE4NCA4MS43ODQxIDExLjQxNjdDODIuNTAxOCAxMS4wMTQ4IDgzLjMyMjUgMTAuODE0IDg0LjI0NjkgMTAuODE0Qzg1LjYxNjQgMTAuODE0IDg2LjY4NTEgMTEuMjA0IDg3LjQ1MjQgMTEuOTgzOEM4OC4yMTk4IDEyLjc2MzggODguNjAzNCAxMy44NDcxIDg4LjYwMzQgMTUuMjMzNFYyMy4zMTU3SDg1LjExMzVWMTUuNzUzMkM4NS4xMTM1IDE1LjEyMzIgODQuOTUyNSAxNC42MzA3IDg0LjYzMDcgMTQuMjc2MkM4NC4zMDkxIDEzLjkyMTcgODMuODc1OSAxMy43NDQ1IDgzLjMzMTMgMTMuNzQ0NUM4Mi42NTQ0IDEzLjc0NDUgODIuMDI3NSAxNC4wMTI2IDgxLjQ1MDEgMTQuNTQ4QzgwLjg3MjIgMTUuMDgzOCA4MC40NDMyIDE1Ljc2OTEgODAuMTYyOSAxNi42MDRWMjMuMzE1Nkg3Ni42NzI4VjE1Ljc1MzJDNzYuNjcyOCAxNS4xMzg4IDc2LjUwNzYgMTQuNjUwNyA3Ni4xNzc2IDE0LjI4NzlDNzUuODQ3NCAxMy45MjU3IDc1LjQxMDMgMTMuNzQ0NSA3NC44NjU3IDEzLjc0NDVDNzQuMjU1MSAxMy43NDQ1IDczLjY4MTUgMTMuOTYxMiA3My4xNDU0IDE0LjM5NDRDNzIuNjA5IDE0LjgyNzggNzIuMTc1OCAxNS40MzgyIDcxLjg0NTkgMTYuMjI1OVYyMy4zMTU3SDY4LjM1NThMNjguMzU1NiAxMS4xNDQ5WiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTMuOTUwMjIgMjQuNzYwNUMyLjE4NTg4IDI0Ljc2MDUgMC44NjkzODggMjQuNzQ4MyAwIDI0LjcyNVYxLjA1MTk5QzEuMDY4MDMgMS4wMjg2MiAyLjY0NTk1IDEuMDE2NDggNC43MzI3NSAxLjAxNjQ4QzYuODQ0MDggMS4wMTY0OCA4LjQyMiAxLjAyODcxIDkuNDY1NSAxLjA1MTk5QzExLjg5OTkgMS4wNzU5IDE0LjAxNzcgMS41NDQwOCAxNS44MTkyIDIuNDU2MDdDMTcuNjIwMSAzLjM2ODUxIDE5LjAxMTIgNC42NjU5NyAxOS45OTI5IDYuMzQ4MTlDMjAuOTc0MSA4LjAzMTAzIDIxLjQ2NDkgOS45OTc2OCAyMS40NjQ5IDEyLjI0ODdDMjEuNDY0OSAxNC43MTM1IDIwLjg5OTUgMTYuODgxOCAxOS43Njk0IDE4Ljc1MzVDMTguNjM4NSAyMC42MjU3IDE3LjA0ODkgMjIuMDgzIDE0Ljk5OTQgMjMuMTI1NUMxMi45NDk3IDI0LjE2ODUgMTAuNTcwNyAyNC43MDE2IDcuODYzMDMgMjQuNzI1QzYuOTkzMTcgMjQuNzQ4NCA1LjY4ODgxIDI0Ljc2MDUgMy45NTAyMiAyNC43NjA1Wk03LjgyNTggMjAuMjQ2M0MxMC4zMzQ4IDIwLjI0NjMgMTIuMzA5OCAxOS41NDc3IDEzLjc1MSAxOC4xNDkxQzE1LjE5MTUgMTYuNzUxMyAxNS45MTI0IDE0LjgzMTggMTUuOTEyNCAxMi4zOTA5QzE1LjkxMjQgMTAuMTg3MSAxNS4yOTc1IDguNDkzMTkgMTQuMDY3OCA3LjMwNzkxQzEyLjgzNzkgNi4xMjMyNyAxMS4wNjc5IDUuNTMwNjggOC43NTc0MyA1LjUzMDY4SDUuNDAzNVYyMC4yNDYzSDcuODI1OFoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0wLjM5NjY2MSAyNi43Mzc4SDIzLjU5OTJDMjMuNzAwNiAyNi43Mzc3IDIzLjc5NzggMjYuNzc2IDIzLjg2OTYgMjYuODQ0NEMyMy45NDE0IDI2LjkxMjggMjMuOTgxOSAyNy4wMDU3IDIzLjk4MjEgMjcuMTAyNkMyMy45ODIgMjcuMTUwNiAyMy45NzIxIDI3LjE5ODIgMjMuOTUyOCAyNy4yNDI1QzIzLjkzMzUgMjcuMjg2OCAyMy45MDUzIDI3LjMyNzEgMjMuODY5NyAyNy4zNjFDMjMuODM0MSAyNy4zOTQ4IDIzLjc5MiAyNy40MjE3IDIzLjc0NTUgMjcuNDRDMjMuNjk5MSAyNy40NTgzIDIzLjY0OTQgMjcuNDY3NyAyMy41OTkyIDI3LjQ2NzZIMC4zOTY2NjFDMC4zNDY0NDkgMjcuNDY3NyAwLjI5NjcxIDI3LjQ1ODMgMC4yNTAyODUgMjcuNDRDMC4yMDM4NTkgMjcuNDIxNyAwLjE2MTY1OCAyNy4zOTQ5IDAuMTI2MDkyIDI3LjM2MUMwLjA5MDUyNTQgMjcuMzI3MSAwLjA2MjI5MSAyNy4yODY4IDAuMDQzMDAxNyAyNy4yNDI1QzAuMDIzNzEyMyAyNy4xOTgyIDAuMDEzNzQ1OSAyNy4xNTA2IDAuMDEzNjcxOSAyNy4xMDI2QzAuMDEzNzcwNSAyNy4wNTQ2IDAuMDIzNzU1MSAyNy4wMDcxIDAuMDQzMDU1NiAyNi45NjI4QzAuMDYyMzU2IDI2LjkxODUgMC4wOTA1OTQzIDI2Ljg3ODIgMC4xMjYxNTggMjYuODQ0NEMwLjE2MTcyMiAyNi44MTA1IDAuMjAzOTE1IDI2Ljc4MzcgMC4yNTAzMjggMjYuNzY1NEMwLjI5Njc0MSAyNi43NDcxIDAuMzQ2NDY1IDI2LjczNzcgMC4zOTY2NjEgMjYuNzM3OFoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik05OS4xNTI0IDI2LjczNzhIMTA4LjgwNkMxMDguOTA4IDI2LjczNzcgMTA5LjAwNSAyNi43NzYgMTA5LjA3NyAyNi44NDQ0QzEwOS4xNDkgMjYuOTEyOCAxMDkuMTg5IDI3LjAwNTcgMTA5LjE4OSAyNy4xMDI2QzEwOS4xODkgMjcuMTUwNiAxMDkuMTc5IDI3LjE5ODIgMTA5LjE2IDI3LjI0MjVDMTA5LjE0MSAyNy4yODY4IDEwOS4xMTIgMjcuMzI3MSAxMDkuMDc3IDI3LjM2MUMxMDkuMDQxIDI3LjM5NDggMTA4Ljk5OSAyNy40MjE3IDEwOC45NTMgMjcuNDRDMTA4LjkwNiAyNy40NTgzIDEwOC44NTcgMjcuNDY3NyAxMDguODA2IDI3LjQ2NzZIOTkuMTUyNEM5OS4xMDIyIDI3LjQ2NzcgOTkuMDUyNSAyNy40NTgzIDk5LjAwNjEgMjcuNDRDOTguOTU5NyAyNy40MjE3IDk4LjkxNzUgMjcuMzk0OCA5OC44ODE5IDI3LjM2MUM5OC44NDY0IDI3LjMyNzEgOTguODE4MSAyNy4yODY4IDk4Ljc5ODkgMjcuMjQyNUM5OC43Nzk2IDI3LjE5ODIgOTguNzY5NiAyNy4xNTA2IDk4Ljc2OTUgMjcuMTAyNkM5OC43Njk3IDI3LjAwNTcgOTguODEwMiAyNi45MTI4IDk4Ljg4MiAyNi44NDQ0Qzk4Ljk1MzggMjYuNzc2IDk5LjA1MTEgMjYuNzM3NyA5OS4xNTI0IDI2LjczNzhaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMzIuMDE3NyAyNi43Mzc4SDk0LjY4NTZDOTQuNzg2OSAyNi43Mzc3IDk0Ljg4NDIgMjYuNzc2IDk0Ljk1NiAyNi44NDQ0Qzk1LjAyNzggMjYuOTEyOCA5NS4wNjgzIDI3LjAwNTcgOTUuMDY4NSAyNy4xMDI2Qzk1LjA2ODQgMjcuMTUwNiA5NS4wNTg0IDI3LjE5ODIgOTUuMDM5MSAyNy4yNDI1Qzk1LjAxOTkgMjcuMjg2OCA5NC45OTE2IDI3LjMyNzEgOTQuOTU2MSAyNy4zNjFDOTQuOTIwNSAyNy4zOTQ4IDk0Ljg3ODMgMjcuNDIxNyA5NC44MzE5IDI3LjQ0Qzk0Ljc4NTUgMjcuNDU4MyA5NC43MzU4IDI3LjQ2NzcgOTQuNjg1NiAyNy40Njc2SDMyLjAxNzdDMzEuOTY3NSAyNy40Njc3IDMxLjkxNzcgMjcuNDU4MyAzMS44NzEzIDI3LjQ0QzMxLjgyNDkgMjcuNDIxNyAzMS43ODI3IDI3LjM5NDggMzEuNzQ3MiAyNy4zNjFDMzEuNzExNiAyNy4zMjcxIDMxLjY4MzQgMjcuMjg2OCAzMS42NjQxIDI3LjI0MjVDMzEuNjQ0OCAyNy4xOTgyIDMxLjYzNDggMjcuMTUwNiAzMS42MzQ4IDI3LjEwMjZDMzEuNjM1IDI3LjAwNTcgMzEuNjc1NCAyNi45MTI4IDMxLjc0NzIgMjYuODQ0NEMzMS44MTkgMjYuNzc2IDMxLjkxNjMgMjYuNzM3NyAzMi4wMTc3IDI2LjczNzhaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMTA1LjMxNyAyMy43MDAxQzEwNi42NzIgMjMuNzAwMSAxMDcuOTM2IDIzLjQ3NjUgMTA5LjExIDIzLjAyOTVMMTA4LjU0MSAyMC4wODlDMTA3LjU2NiAyMC4zOTg1IDEwNi42NTQgMjAuNTUzMyAxMDUuODA1IDIwLjU1MzNDMTA0LjUyMiAyMC41NTMzIDEwMy41MzMgMjAuMjI2OSAxMDIuODM4IDE5LjU3MzJDMTAyLjE0MyAxOC45MTk5IDEwMS43OTUgMTcuOTkxMyAxMDEuNzk1IDE2Ljc4NzVDMTAxLjc5NSAxNS42MDEgMTAyLjEzNCAxNC42NDY2IDEwMi44MTEgMTMuOTI0NEMxMDMuNDg4IDEzLjIwMjIgMTA0LjM4NyAxMi44NDEyIDEwNS41MDcgMTIuODQxMkMxMDUuOTQgMTIuODQxMiAxMDYuNDA1IDEyLjg5NzIgMTA2LjkwMiAxMy4wMDg3QzEwNy4zOTkgMTMuMTIwOCAxMDcuODU0IDEzLjI3MTEgMTA4LjI3IDEzLjQ2MDJMMTA5LjAwMiAxMC4zOTA3QzEwOC42MDQgMTAuMjAxOCAxMDguMDQgMTAuMDM0MSAxMDcuMzA4IDkuODg3NzRDMTA2LjU3NyA5Ljc0MTkzIDEwNS44NzcgOS42Njg1OCAxMDUuMjA5IDkuNjY4NThDMTAzLjc4MiA5LjY2ODU4IDEwMi41MjcgOS45NzQwNCAxMDEuNDQzIDEwLjU4NDJDMTAwLjM1OSAxMS4xOTQ3IDk5LjUxOTMgMTIuMDU0NCA5OC45MjMzIDEzLjE2MzVDOTguMzI3MyAxNC4yNzI3IDk4LjAyOTMgMTUuNTQ5NCA5OC4wMjkzIDE2Ljk5MzhDOTguMDI5MyAxOS4xMjYyIDk4LjY2NTkgMjAuNzc3IDk5LjkzOTMgMjEuOTQ2MkMxMDEuMjEzIDIzLjExNTcgMTAzLjAwNSAyMy43IDEwNS4zMTcgMjMuN1YyMy43MDAxWiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTkxLjEwNzQgOS41ODkxQzkxLjEwNzQgOS41ODkxIDkyLjU4MjkgMTAuMjA0OSA5NS4xOTE3IDEwLjE5NzJDOTUuMTkxNyAxMC4xOTcyIDkwLjg5NCAyMy45NTc3IDEwMy40ODggMzMuNzkxN0MxMDMuNDg4IDMzLjc5MTcgOTEuMjA1IDI3Ljg5MDIgOTEuMTA3NCA5LjU4OTFaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNOTMuNzI2MiAwLjk1NDEzQzk2LjAxNzEgMC45NTQxMyA5Ny44NzQzIDIuNzIzODIgOTcuODc0MyA0LjkwNjg0Qzk3Ljg3NDMgNy4wODk3OCA5Ni4wMTcxIDguODU5NDYgOTMuNzI2MiA4Ljg1OTQ2QzkxLjQzNTMgOC44NTk0NiA4OS41NzgxIDcuMDg5NzggODkuNTc4MSA0LjkwNjc1Qzg5LjU3ODEgMi43MjM3MyA5MS40MzUzIDAuOTU0MTMgOTMuNzI2MiAwLjk1NDEzWiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTI0LjM4OTIgMzIuODU2OUMyNC4xMSAzMy4wMTUyIDIzLjc5MDUgMzMuMDk0MiAyMy40MzAzIDMzLjA5NDJIMjIuMjY1VjMxLjI0NjdIMjMuNDk0QzIzLjg2MTEgMzEuMjQ2NyAyNC4xNzE5IDMxLjMyNzUgMjQuNDI2MiAzMS40ODlDMjQuNjgwNSAzMS42NTA1IDI0LjgwNzYgMzEuODg2MiAyNC44MDc2IDMyLjE5NTdDMjQuODA3NiAzMi40Nzg0IDI0LjY2ODEgMzIuNjk4OSAyNC4zODkyIDMyLjg1NjlaTTI1LjkyMDEgMzUuNDQ2NEMyNS44MjExIDM0Ljc4MDEgMjUuNzMyOSAzNC4zNTk1IDI1LjY1NTIgMzQuMTg0NUMyNS41MjEgMzMuODYxNCAyNS4xOTYgMzMuNjQ2IDI0LjY4MDUgMzMuNTM4M0MyNS42MDU4IDMzLjE2MTUgMjYuMDY4NCAzMi42NjY4IDI2LjA2ODQgMzIuMDU0NEMyNi4wNjg0IDMxLjQ0ODYgMjUuODU0NyAzMS4wMDQ0IDI1LjQyNzQgMzAuNzIxN0MyNSAzMC40MzkxIDI0LjM1NTUgMzAuMjk3NyAyMy40OTQgMzAuMjk3N0gyMS4wMjU0VjM2Ljc4OTFIMjIuMjY1VjM0LjA0MzFIMjMuMzc3NEMyMy43OTQgMzQuMDQzMSAyNC4wOTA3IDM0LjEyNzMgMjQuMjY3NCAzNC4yOTU1QzI0LjQ0MzggMzQuNDYzOCAyNC41NzQ2IDM0Ljc3NjggMjQuNjU5NCAzNS4yMzQ0QzI0LjY4MDUgMzUuMzQ4OSAyNC43MDM0IDM1LjUwMzYgMjQuNzI4MiAzNS42OTg4QzI0Ljc1MjggMzUuODk0MSAyNC43ODExIDM2LjA3NTggMjQuODEzIDM2LjI0MzlDMjQuODQ4NCAzNi40Mjc1IDI0Ljg5MjUgMzYuNjA5NCAyNC45NDUzIDM2Ljc4OTJIMjYuMjI3M0MyNi4xMjE0IDM2LjU2MDQgMjYuMDE4OSAzNi4xMTI3IDI1LjkyMDEgMzUuNDQ2NFoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0xLjIzOTU5IDM1Ljg0MDFWMzEuMjQ2N0gyLjA4NzE3QzIuODI4OCAzMS4yNDY3IDMuMzkzNzkgMzEuNDQwMyAzLjc4MjIzIDMxLjgyNzJDNC4xNzA2NyAzMi4yMTQzIDQuMzY0OTkgMzIuNzg0NyA0LjM2NDk5IDMzLjUzODNDNC4zNjQ5OSAzNC4yOTIyIDQuMTcwNjcgMzQuODY0MyAzLjc4MjIzIDM1LjI1NDZDMy4zOTM3OSAzNS42NDUgMi44Mjg4IDM1Ljg0MDEgMi4wODcxNyAzNS44NDAxSDEuMjM5NTlaTTQuNjkzNDUgMzEuMTgxMUM0LjA3ODkyIDMwLjU5MjMgMy4yMDY1MyAzMC4yOTc3IDIuMDc2NTUgMzAuMjk3N0gwVjM2Ljc4OTFIMi4wNzY2NEMzLjE4NTM3IDM2Ljc4OTEgNC4wNTI0MSAzNi40OTQ3IDQuNjc3NDcgMzUuOTA1N0M1LjMwMjYzIDM1LjMxNjkgNS42MTUxMSAzNC41Mjc2IDUuNjE1MTEgMzMuNTM4M0M1LjYxNTExIDMyLjU1NTggNS4zMDc5OCAzMS43NzAxIDQuNjkzNDUgMzEuMTgxMVoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik00Ni42MDc0IDM1Ljg3MjlINDMuMzIzMVYzMy45MjQ0SDQ2LjM1MzFWMzMuMDE1OEg0My4zMjMxVjMxLjI3OTRINDYuNTEyVjMwLjMzMDRINDIuMTE1MlYzNi44MjE4SDQ2LjYwNzRWMzUuODcyOVoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik02NC4wNTExIDM0LjM1TDY1LjEyMTEgMzEuNTkzOUw2Ni4xNjk5IDM0LjM1SDY0LjA1MTFaTTY1Ljc2NzQgMzAuMjkxNkg2NC40ODU0TDYxLjgyNjIgMzYuNzgzSDYzLjA2NThMNjMuNjU5MSAzNS4yNzg4SDY2LjU2Mkw2Ny4xNzY1IDM2Ljc4MzFINjguNDM3MUw2NS43Njc0IDMwLjI5MTZaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNODkuNTYxNyAzMC4yNTdIODcuNTQ4N0w4NS45MTcyIDM1LjE1MzNMODQuMjg1NiAzMC4yNzcySDgyLjI4MzJWMzYuNzY4NUg4My40Njk5VjMxLjMxN0w4NS4zMzQ0IDM2Ljc2ODVIODYuNDg5M0w4OC4zNjQ1IDMxLjI5NjhWMzYuNzY4NUg4OS41NjE3VjMwLjI1N1oiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0xMDkuMjM4IDM1LjgwOTNIMTA1LjYwNEwxMDkuMTY0IDMxLjM1NzJWMzAuMjY2OEgxMDQuMzc1VjMxLjIxNTlIMTA3LjczNEwxMDQuMTc0IDM1LjY4ODJWMzYuNzU4M0gxMDkuMjM4TDEwOS4yMzggMzUuODA5M1oiIGZpbGw9ImJsYWNrIi8+CjwvZz4KPHBhdGggZD0iTTE4OC44MjYgOC4xNTk2NUMxODkuMjk3IDguNDU3MDUgMTkwLjAwMyA4LjY5MjUgMTkwLjczNCA4LjY5MjVDMTkxLjgyNSA4LjY5MjUgMTkyLjQ2OSA4LjEyMjQ3IDE5Mi40NjkgNy4yOTIxN0MxOTIuNDY5IDYuNTIzODIgMTkyLjAyMyA2LjA3NzY5IDE5MC45MDggNS42NTYzNUMxODkuNTU3IDUuMTczMDQgMTg4LjcyNyA0LjQ2NjcxIDE4OC43MjcgMy4zMTQyQzE4OC43MjcgMi4wMjUzOCAxODkuNzkyIDEuMDcxMTggMTkxLjQwMyAxLjA3MTE4QzE5Mi4yNDYgMS4wNzExOCAxOTIuODY2IDEuMjY5NDUgMTkzLjIyNSAxLjQ2NzczTDE5Mi45MjcgMi4zNDc1OEMxOTIuNjY3IDIuMTg2NDggMTkyLjExIDEuOTUxMDQgMTkxLjM2NiAxLjk1MTA0QzE5MC4yMjYgMS45NTEwNCAxODkuODA1IDIuNjIwMiAxODkuODA1IDMuMTkwMjZDMTg5LjgwNSAzLjk1ODYxIDE5MC4zMTMgNC4zMzAzNiAxOTEuNDUzIDQuNzc2NDlDMTkyLjg1MyA1LjMyMTc3IDE5My41NiA2LjAwMzM1IDE5My41NiA3LjIwNTRDMTkzLjU2IDguNDA3NDYgMTkyLjYzIDkuNTg0NzcgMTkwLjY3MiA5LjU4NDc3QzE4OS44NzkgOS41ODQ3NyAxODguOTk5IDkuMzQ5MzMgMTg4LjU2NSA5LjA1MTg3TDE4OC44NSA4LjE1OTY1SDE4OC44MjZaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMTk3LjgxMiAxLjE5NTE0VjQuNjUyNTlIMjAxLjgwMlYxLjE5NTE0SDIwMi44OFY5LjQ0ODQ5SDIwMS44MDJWNS41Njk2NkgxOTcuODEyVjkuNDQ4NDlIMTk2LjczM1YxLjE5NTE0SDE5Ny44MTJaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjEzLjYzNyA1LjI0NzQyQzIxMy42MzcgOC4wODUyNiAyMTEuOTE0IDkuNTk3MTUgMjA5LjgwOCA5LjU5NzE1QzIwNy43MDEgOS41OTcxNSAyMDYuMDkgNy44OTk0IDIwNi4wOSA1LjQwODUzQzIwNi4wOSAyLjkxNzY1IDIwNy43MTMgMS4wNzExOCAyMDkuOTE5IDEuMDcxMThDMjEyLjEyNSAxLjA3MTE4IDIxMy42MzcgMi43OTM3MiAyMTMuNjM3IDUuMjU5OFY1LjI0NzQyWk0yMDcuMjE4IDUuMzcxMzZDMjA3LjIxOCA3LjE0MzQ0IDIwOC4xNzIgOC43MTcyOSAyMDkuODU3IDguNzE3MjlDMjExLjU0MyA4LjcxNzI5IDIxMi41MDkgNy4xNjgyMyAyMTIuNTA5IDUuMjg0NkMyMTIuNTA5IDMuNjM2NCAyMTEuNjU0IDEuOTI2MjQgMjA5Ljg4MiAxLjkyNjI0QzIwOC4xMSAxLjkyNjI0IDIwNy4yMyAzLjU2MjA2IDIwNy4yMyA1LjM3MTM2SDIwNy4yMThaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjE2Ljg1OCAxLjI5NDQ2QzIxNy4zNzkgMS4yMDc3NSAyMTguMDQ4IDEuMTMzMzYgMjE4LjkxNiAxLjEzMzM2QzIxOS45NTcgMS4xMzMzNiAyMjAuNzM3IDEuMzgxMjMgMjIxLjIzMyAxLjgxNDk5QzIyMS42NzkgMi4yMTE1MyAyMjEuOTY0IDIuODA2MzUgMjIxLjk2NCAzLjUzNzUyQzIyMS45NjQgNC4yNjg2NSAyMjEuNzQxIDQuODc1ODkgMjIxLjMyIDUuMzA5NjVDMjIwLjc1IDUuOTE2ODQgMjE5LjgzMiA2LjIxNDI1IDIxOC43OTIgNi4yMTQyNUMyMTguNDY5IDYuMjE0MjUgMjE4LjE3MiA2LjIxNDI1IDIxNy45MjQgNi4xMzk5MVY5LjQ0ODY4SDIxNi44NThWMS4yOTQ0NlpNMjE3LjkyNCA1LjI3MjQzQzIxOC4xNiA1LjM0NjgyIDIxOC40NTcgNS4zNzE1NyAyMTguODA0IDUuMzcxNTdDMjIwLjA5MyA1LjM3MTU3IDIyMC44NzQgNC43Mzk1OCAyMjAuODc0IDMuNjExODZDMjIwLjg3NCAyLjQ4NDE1IDIyMC4wOTMgMS45ODg0NiAyMTguOTI4IDEuOTg4NDZDMjE4LjQ1NyAxLjk4ODQ2IDIxOC4xMSAyLjAzODAxIDIxNy45MjQgMi4wNzUyM1Y1LjI4NDg1VjUuMjcyNDNaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjI2LjIwMSAxLjE5NTE0VjkuNDQ4NDlIMjI1LjEyM1YxLjE5NTE0SDIyNi4yMDFaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjI5LjgxOSAxLjE5NTE0SDIzNC4yNjhWMi4wODczN0gyMzAuODk4VjQuODM4NDlIMjM0LjAyVjUuNzE4MzRIMjMwLjg5OFY5LjQ2MDg3SDIyOS44MTlWMS4xOTUxNFoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0yMzkuNjcyIDkuNDYwODdWNS45NTM4M0wyMzcuMDU4IDEuMTk1MTRIMjM4LjI4NEwyMzkuNDQ5IDMuNDc1MzNDMjM5Ljc1OSA0LjA5NDk0IDI0MC4wMTkgNC42MDMwNSAyNDAuMjY3IDUuMTg1NDlIMjQwLjI5MkMyNDAuNTE1IDQuNjQwMjIgMjQwLjggNC4wOTQ5NCAyNDEuMTIyIDMuNDc1MzNMMjQyLjMxMiAxLjE5NTE0SDI0My41MjZMMjQwLjc2MyA1Ljk0MTQxVjkuNDYwODdIMjM5LjY4NUgyMzkuNjcyWiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTE4OC45IDE1LjA5OTVDMTg5LjQ0NSAxNS4wMDA0IDE5MC4yMDEgMTQuOTI2IDE5MS4yMDUgMTQuOTI2QzE5Mi4zMDggMTQuOTI2IDE5My4xMTMgMTUuMTYxNSAxOTMuNjM0IDE1LjU5NTJDMTk0LjEzIDE2LjAwNDIgMTk0LjQzOSAxNi42NDg2IDE5NC40MzkgMTcuNDI5M0MxOTQuNDM5IDE4LjIxIDE5NC4xOTEgMTguODU0NCAxOTMuNzMzIDE5LjMwMDZDMTkzLjEyNiAxOS45MDc3IDE5Mi4xOTcgMjAuMTkyOCAxOTEuMTE4IDIwLjE5MjhDMTkwLjgzMyAyMC4xOTI4IDE5MC41ODUgMjAuMTgwNCAxOTAuMzc1IDIwLjEzMDhWMjMuMjUzN0gxODguODc1VjE1LjA5OTVIMTg4LjlaTTE5MC40IDE4Ljk1MzZDMTkwLjU5OCAxOS4wMDMxIDE5MC44MzMgMTkuMDI3OSAxOTEuMTQzIDE5LjAyNzlDMTkyLjI3MSAxOS4wMjc5IDE5Mi45NjUgMTguNDcwMiAxOTIuOTY1IDE3LjUwMzZDMTkyLjk2NSAxNi41OTkgMTkyLjMzMyAxNi4xMDMzIDE5MS4yNzkgMTYuMTAzM0MxOTAuODcgMTYuMTAzMyAxOTAuNTYxIDE2LjE0MDUgMTkwLjQgMTYuMTc3NlYxOC45NjU5VjE4Ljk1MzZaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMTk3LjUxNCAxNC45ODc4SDE5OS4wMjVWMjEuOTc3MUgyMDIuNDIxVjIzLjI0MTJIMTk3LjUxNFYxNC45ODc4WiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTIwNy4yNDEgMjAuOTExNEwyMDYuNTM1IDIzLjI0MTJIMjA0Ljk3NEwyMDcuNjI2IDE0Ljk4NzhIMjA5LjU0NkwyMTIuMjM1IDIzLjI0MTJIMjEwLjYxMkwyMDkuODY4IDIwLjkxMTRIMjA3LjI0MVpNMjA5LjYwOCAxOS43NzEyTDIwOC45NjQgMTcuNzM4OUMyMDguODAzIDE3LjIzMDggMjA4LjY2NiAxNi42NjA4IDIwOC41NDMgMTYuMTg5OUgyMDguNTE4QzIwOC4zOTQgMTYuNjczMiAyMDguMjcgMTcuMjQzMiAyMDguMTIxIDE3LjczODlMMjA3LjQ4OSAxOS43ODM3SDIwOS42MjFMMjA5LjYwOCAxOS43NzEyWiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTIxNi4yMzggMTYuMjY0NkgyMTMuODg0VjE1LjAwMDVIMjIwLjEyOVYxNi4yNjQ2SDIxNy43NVYyMy4yNTM5SDIxNi4yMzhWMTYuMjY0NloiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0yMjQuNDMgMTQuOTg3OFYyMy4yNDEySDIyMi45MThWMTQuOTg3OEgyMjQuNDNaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjI3LjkyMyAyMy4yNTM1VjE1LjAwMDJIMjI5LjY0NkwyMzEuNzc4IDE4LjU0NDRDMjMyLjMyMyAxOS40NjE1IDIzMi44MDYgMjAuNDE1NyAyMzMuMTc4IDIxLjMwNzlIMjMzLjIwMkMyMzMuMDkxIDIwLjIwNSAyMzMuMDY2IDE5LjEzOTMgMjMzLjA2NiAxNy44NzUyVjE0Ljk4NzhIMjM0LjQ2NlYyMy4yNDEySDIzMi45MDVMMjMwLjc0OSAxOS42MTAxQzIzMC4yMjggMTguNzA1NSAyMjkuNjcxIDE3LjcwMTcgMjI5LjI3NCAxNi43NTk5SDIyOS4yMzdDMjI5LjI5OSAxNy44MzgxIDIyOS4zMTEgMTguOTI4NiAyMjkuMzExIDIwLjI5MTdWMjMuMjQxMkgyMjcuOTExTDIyNy45MjMgMjMuMjUzNVoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0yMzkuNDg3IDE0Ljk4NzhWMTkuNzk2QzIzOS40ODcgMjEuNDA3MSAyNDAuMTU2IDIyLjE2MyAyNDEuMTg0IDIyLjE2M0MyNDIuMjc1IDIyLjE2MyAyNDIuOTE5IDIxLjQxOTQgMjQyLjkxOSAxOS43OTZWMTQuOTg3OEgyNDQuNDMxVjE5LjcwOTNDMjQ0LjQzMSAyMi4yNDk3IDI0My4xMTcgMjMuMzg5OCAyNDEuMTIyIDIzLjM4OThDMjM5LjEyNyAyMy4zODk4IDIzNy45NzUgMjIuMzI0MSAyMzcuOTc1IDE5LjcyMTdWMTUuMDAwMkgyMzkuNDg3VjE0Ljk4NzhaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjU0Ljg1MyAxOS44ODMyQzI1NC44MDQgMTguODE3NCAyNTQuNzU0IDE3LjUyODYgMjU0Ljc1NCAxNi40MTMySDI1NC43MTdDMjU0LjQ0NCAxNy40Mjk0IDI1NC4wOTcgMTguNTQ0NyAyNTMuNzM4IDE5LjU4NTdMMjUyLjUyMyAyMy4xNTQ3SDI1MS4zNThMMjUwLjI2OCAxOS42MzUzQzI0OS45NDYgMTguNTY5NSAyNDkuNjQ4IDE3LjQ1NDIgMjQ5LjQzOCAxNi40MTMySDI0OS40MTNDMjQ5LjM3NiAxNy40OTE0IDI0OS4zMjYgMTguODE3NCAyNDkuMjY0IDE5LjkzMjdMMjQ5LjA3OCAyMy4yNTM5SDI0Ny42NzhMMjQ4LjIyMyAxNS4wMDA1SDI1MC4yMDZMMjUxLjI4NCAxOC4zMjE3QzI1MS41ODIgMTkuMzAwNyAyNTEuODQyIDIwLjI3OTcgMjUyLjA0IDIxLjE5NjdIMjUyLjA3N0MyNTIuMyAyMC4yOTIxIDI1Mi41ODYgMTkuMjg4MyAyNTIuOTA4IDE4LjMwOTNMMjU0LjA0OCAxNS4wMDA1SDI1Ni4wMDZMMjU2LjQ3NyAyMy4yNTM5SDI1NS4wMDJMMjU0Ljg0MSAxOS44ODMySDI1NC44NTNaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMTg4Ljk3NiAyOC44OTIzQzE4OS40OTYgMjguODA1NiAxOTAuMTY1IDI4LjczMTIgMTkxLjAzMyAyOC43MzEyQzE5Mi4wNzQgMjguNzMxMiAxOTIuODU1IDI4Ljk3OSAxOTMuMzUgMjkuNDEyOEMxOTMuNzk3IDI5LjgwOTQgMTk0LjA4MSAzMC40MDQyIDE5NC4wODEgMzEuMTM1M0MxOTQuMDgxIDMxLjg2NjUgMTkzLjg1OCAzMi40NzM4IDE5My40MzcgMzIuOTA3NUMxOTIuODY3IDMzLjUxNDcgMTkxLjk1IDMzLjgxMjEgMTkwLjkwOSAzMy44MTIxQzE5MC41ODcgMzMuODEyMSAxOTAuMjg5IDMzLjgxMjEgMTkwLjA0MSAzMy43Mzc4VjM3LjA0NjVIMTg4Ljk3NlYyOC44OTIzWk0xOTAuMDQxIDMyLjg3MDNDMTkwLjI3NyAzMi45NDQ2IDE5MC41NzQgMzIuOTY5NCAxOTAuOTIxIDMyLjk2OTRDMTkyLjIxIDMyLjk2OTQgMTkyLjk5MSAzMi4zMzc0IDE5Mi45OTEgMzEuMjA5N0MxOTIuOTkxIDMwLjA4MiAxOTIuMjEgMjkuNTg2MyAxOTEuMDQ1IDI5LjU4NjNDMTkwLjU3NCAyOS41ODYzIDE5MC4yMjggMjkuNjM1OSAxOTAuMDQxIDI5LjY3M1YzMi44ODI3VjMyLjg3MDNaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMTk4LjE0NSAzNC40NTY1TDE5Ny4yOSAzNy4wNDY2SDE5Ni4xODhMMTk5IDI4Ljc5MzJIMjAwLjI4OUwyMDMuMTE1IDM3LjA0NjZIMjAxLjk3NUwyMDEuMDk1IDM0LjQ1NjVIMTk4LjE3SDE5OC4xNDVaTTIwMC44NTkgMzMuNjEzOUwyMDAuMDQxIDMxLjIzNDVDMTk5Ljg2OCAzMC42ODkyIDE5OS43NDQgMzAuMjA1OSAxOTkuNjIgMjkuNzIyNkgxOTkuNTk1QzE5OS40NzEgMzAuMjA1OSAxOTkuMzQ3IDMwLjcxNCAxOTkuMTg2IDMxLjIwOTdMMTk4LjM2OCAzMy42MDE0SDIwMC44NTlWMzMuNjEzOVoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0yMDYuMzEyIDI4LjkwNDdDMjA2Ljg1NyAyOC43OTMyIDIwNy42MjYgMjguNzMxMiAyMDguMzY5IDI4LjczMTJDMjA5LjQ5NyAyOC43MzEyIDIxMC4yNTMgMjguOTQxOSAyMTAuNzYxIDI5LjQxMjhDMjExLjE3IDI5Ljc3MjIgMjExLjQwNiAzMC4zNDIzIDIxMS40MDYgMzAuOTg2N0MyMTEuNDA2IDMyLjA3NzIgMjEwLjcxMiAzMi43OTU5IDIwOS44NDQgMzMuMDkzNFYzMy4xMTgxQzIxMC40NzYgMzMuMzQxMiAyMTAuODYgMzMuOTM2MSAyMTEuMDU5IDM0Ljc5MTFDMjExLjMzMSAzNS45NDM2IDIxMS41MjkgMzYuNzM2NyAyMTEuNjkxIDM3LjA1ODlIMjEwLjU4OEMyMTAuNDY0IDM2LjgyMzUgMjEwLjI3OCAzNi4xMTcxIDIxMC4wNDMgMzUuMDc2MUMyMDkuNzk1IDMzLjk0ODQgMjA5LjM0OSAzMy41MDIzIDIwOC4zODIgMzMuNDc3NUgyMDcuMzc4VjM3LjA1ODlIMjA2LjMxMlYyOC45MTcxVjI4LjkwNDdaTTIwNy4zNzggMzIuNjU5NkgyMDguNDY4QzIwOS42MDkgMzIuNjU5NiAyMTAuMzI3IDMyLjA0IDIxMC4zMjcgMzEuMDg1OEMyMTAuMzI3IDMwLjAwNzYgMjA5LjU1OSAyOS41NDkxIDIwOC40MzIgMjkuNTQ5MUMyMDcuOTExIDI5LjU0OTEgMjA3LjU1MSAyOS41OTg3IDIwNy4zNzggMjkuNjQ4M1YzMi42NTk2WiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTIxNi40NjEgMjkuNjg0OUgyMTMuOTQ1VjI4Ljc4MDJIMjIwLjA2N1YyOS42ODQ5SDIxNy41NFYzNy4wNDZIMjE2LjQ2MVYyOS42ODQ5WiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTIyMi43OTQgMzcuMDQ2NlYyOC43OTMySDIyMy45NzFMMjI2LjYxIDMyLjk2OTVDMjI3LjIxOCAzMy45MzYxIDIyNy42ODkgMzQuODAzNSAyMjguMDg1IDM1LjY1ODZIMjI4LjExQzIyOC4wMTEgMzQuNTQzMyAyMjcuOTk5IDMzLjUzOTUgMjI3Ljk5OSAzMi4yNTA3VjI4Ljc5MzJIMjI5LjAwMlYzNy4wNDY2SDIyNy45MTJMMjI1LjI4NSAzMi44NTc5QzIyNC43MTQgMzEuOTI4NSAyMjQuMTU3IDMwLjk4NjcgMjIzLjc0OCAzMC4wOTQ0SDIyMy43MTFDMjIzLjc3MyAzMS4xNDc4IDIyMy43ODUgMzIuMTUxNiAyMjMuNzg1IDMzLjUxNDdWMzcuMDQ2NkgyMjIuNzgxSDIyMi43OTRaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjM3LjE3IDMzLjE3OTZIMjMzLjk3MlYzNi4xNjYxSDIzNy41NTNWMzcuMDU4NEgyMzIuOTA2VjI4LjgwNUgyMzcuMzY4VjI5LjY5NzNIMjMzLjk3MlYzMi4zMTIxSDIzNy4xN1YzMy4xOTJWMzMuMTc5NloiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0yNDAuOTg1IDI4LjkwNDdDMjQxLjUzMSAyOC43OTMyIDI0Mi4yOTkgMjguNzMxMiAyNDMuMDQzIDI4LjczMTJDMjQ0LjE3IDI4LjczMTIgMjQ0LjkyNyAyOC45NDE5IDI0NS40MzUgMjkuNDEyOEMyNDUuODQ0IDI5Ljc3MjIgMjQ2LjA3OSAzMC4zNDIzIDI0Ni4wNzkgMzAuOTg2N0MyNDYuMDc5IDMyLjA3NzIgMjQ1LjM4NSAzMi43OTU5IDI0NC41MTcgMzMuMDkzNFYzMy4xMTgxQzI0NS4xNDkgMzMuMzQxMiAyNDUuNTM0IDMzLjkzNjEgMjQ1LjczMiAzNC43OTExQzI0Ni4wMDUgMzUuOTQzNiAyNDYuMjAzIDM2LjczNjcgMjQ2LjM2NCAzNy4wNTg5SDI0NS4yNjFDMjQ1LjEzNyAzNi44MjM1IDI0NC45NTEgMzYuMTE3MSAyNDQuNzE1IDM1LjA3NjFDMjQ0LjQ2OCAzMy45NDg0IDI0NC4wMjIgMzMuNTAyMyAyNDMuMDU1IDMzLjQ3NzVIMjQyLjA1MVYzNy4wNTg5SDI0MC45ODVWMjguOTE3MVYyOC45MDQ3Wk0yNDIuMDUxIDMyLjY1OTZIMjQzLjE0MkMyNDQuMjgyIDMyLjY1OTYgMjQ1LjAwMSAzMi4wNCAyNDUuMDAxIDMxLjA4NThDMjQ1LjAwMSAzMC4wMDc2IDI0NC4yMzMgMjkuNTQ5MSAyNDMuMTA1IDI5LjU0OTFDMjQyLjU4NCAyOS41NDkxIDI0Mi4yMjUgMjkuNTk4NyAyNDIuMDUxIDI5LjY0ODNWMzIuNjU5NloiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0xODAuNDY2IDEuMDY1MDNIMTQ0LjQ2NlYzNy4wNjVIMTgwLjQ2NlYxLjA2NTAzWiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNjMuNTEzIDEwLjg0MzFDMTYzLjUxMyAxMC4zNTk4IDE2My40NTEgOS42NzgxNyAxNjMuMjE2IDkuMDk1NzNDMTYzLjk0NyA5LjIzMjA0IDE2NC4zMTkgMTAuMDYyMyAxNjQuNDY3IDEwLjU0NTdDMTY0LjE4MiAxMC42MzI0IDE2My44NiAxMC43MzE2IDE2My41MTMgMTAuODQzMVpNMTU5LjY1OSAxNy4yOTk1QzE1OS43MjEgMTguMzI4MSAxNjIuNDYgMTguNTUxMSAxNjIuNjA5IDIwLjk1NTNDMTYyLjczMiAyMi44NTEzIDE2MS41OTIgMjQuMTQwMSAxNTkuOTU3IDI0LjI1MTdDMTU3Ljk4NiAyNC4zNzU2IDE1Ni45MDggMjMuMjIzMSAxNTYuOTA4IDIzLjIyMzFMMTU3LjMyOSAyMS40NzU4QzE1Ny4zMjkgMjEuNDc1OCAxNTguNDIgMjIuMjkzNyAxNTkuMjg3IDIyLjIzMTdDMTU5Ljg1OCAyMi4xOTQ1IDE2MC4wNTYgMjEuNzM2IDE2MC4wNDMgMjEuNDEzOEMxNTkuOTU3IDIwLjA3NTQgMTU3LjczOCAyMC4xNDk4IDE1Ny41OSAxNy45NDM5QzE1Ny40NjYgMTYuMDg1MSAxNTguNzA1IDE0LjIxMzggMTYxLjQxOSAxNC4wNDAzQzE2Mi40NiAxMy45NzgzIDE2My4wMDUgMTQuMjM4NiAxNjMuMDA1IDE0LjIzODZMMTYyLjM4NiAxNi41NDM2QzE2Mi4zODYgMTYuNTQzNiAxNjEuNjkxIDE2LjIzMzggMTYwLjg3NCAxNi4yODMzQzE1OS42NzIgMTYuMzU3NyAxNTkuNjU5IDE3LjExMzYgMTU5LjY3MiAxNy4yOTk1SDE1OS42NTlaTTE2MS41NTUgOC41MDA5MUMxNjEuNzc4IDguNTAwOTEgMTYxLjk3NyA4LjU1MDQ2IDE2Mi4xMzggOC42NDk2QzE2MS44NzcgOC43ODU5NSAxNjEuNjE3IDguOTg0MjIgMTYxLjM4MiA5LjIzMjA0QzE2MC43NjIgOS44ODg4NyAxNjAuMjkxIDEwLjkwNSAxNjAuMTA1IDExLjg4NEMxNTkuNTIzIDEyLjA2OTkgMTU4Ljk0IDEyLjI0MzQgMTU4LjQyIDEyLjQwNDVDMTU4Ljc1NSAxMC44NTU1IDE2MC4wNTYgOC41NTA0NiAxNjEuNTU1IDguNTAwOTFaTTE2Mi44NjkgMTEuMDQxM0MxNjIuMjI0IDExLjIzOTYgMTYxLjUxOCAxMS40NTAzIDE2MC44MTIgMTEuNjczNEMxNjEuMDEgMTAuOTE3NCAxNjEuMzk0IDEwLjE3MzkgMTYxLjg1MyA5LjY3ODE3QzE2Mi4wMjYgOS40OTIyOCAxNjIuMjYyIDkuMjk0IDE2Mi41NDcgOS4xNzAwN0MxNjIuODE5IDkuNzI3NzcgMTYyLjg2OSAxMC41MDg1IDE2Mi44NjkgMTEuMDQxM1pNMTY1LjY5NCAxMC4xNzM5QzE2NS42OTQgMTAuMTczOSAxNjUuNDcxIDEwLjI0ODIgMTY1LjA5OSAxMC4zNTk4QzE2NS4wMzcgMTAuMTYxNSAxNjQuOTM4IDkuOTEzNjIgMTY0LjgxNCA5LjY2NThDMTY0LjM5MyA4Ljg2MDI5IDE2My43NzQgOC40Mzg5NSAxNjMuMDE4IDguNDM4OTVDMTYzLjAxOCA4LjQzODk1IDE2Mi45MTggOC40Mzg5NSAxNjIuODU2IDguNDM4OTVDMTYyLjgzMiA4LjQxNDE1IDE2Mi44MDcgOC4zODkzNiAxNjIuNzgyIDguMzY0NjFDMTYyLjQ2IDguMDE3NjEgMTYyLjAzOSA3Ljg0NDA4IDE2MS41MyA3Ljg2ODg4QzE2MC41NjQgNy44OTM2NyAxNTkuNTk3IDguNTg3NjMgMTU4LjgwNCA5LjgyNjlDMTU4LjI0NiAxMC42OTQ0IDE1Ny44MzggMTEuNzg0OSAxNTcuNzE0IDEyLjYyNzZDMTU2LjU5OCAxMi45NzQ2IDE1NS44MTcgMTMuMjEgMTU1LjgwNSAxMy4yMUMxNTUuMjQ3IDEzLjM4MzUgMTU1LjIyMyAxMy4zOTU5IDE1NS4xNDggMTMuOTI4OEMxNTUuMDk5IDE0LjMyNTQgMTUzLjYyNCAyNS41OTAxIDE1My42MjQgMjUuNTkwMUwxNjUuODQzIDI3LjY4NDRWMTAuMTYxNUMxNjUuODQzIDEwLjE2MTUgMTY1LjczMSAxMC4xNzM5IDE2NS42OTQgMTAuMTg2M1YxMC4xNzM5WiIgZmlsbD0id2hpdGUiLz4KPHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNjYuMDQyIDI3Ljc4MzdMMTcxLjMyMSAyNi41MzIxQzE3MS4zMjEgMjYuNTMyMSAxNjkuMDUzIDExLjkzMzggMTY5LjA0MSAxMS44MzQ2QzE2OS4wMjkgMTEuNzM1NSAxNjguOTI5IDExLjY3MzUgMTY4Ljg1NSAxMS42NzM1QzE2OC43ODEgMTEuNjczNSAxNjcuMjk0IDExLjY0ODggMTY3LjI5NCAxMS42NDg4QzE2Ny4yOTQgMTEuNjQ4OCAxNjYuMzg5IDEwLjgxODUgMTY2LjA0MiAxMC40OTYzVjI3Ljc4MzdaIiBmaWxsPSJ3aGl0ZSIvPgo8bGluZSBvcGFjaXR5PSIwLjIiIHgxPSIxMjcuMzIzIiB5MT0iMi4zNjI4MmUtMDgiIHgyPSIxMjcuMzIzIiB5Mj0iMzguMTMwMSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLXdpZHRoPSIxLjA4MTA4Ii8+CjxkZWZzPgo8Y2xpcFBhdGggaWQ9ImNsaXAwXzIxNzE2XzYwNzEiPgo8cmVjdCB3aWR0aD0iMTA5LjIzOCIgaGVpZ2h0PSIzNS44Njg0IiBmaWxsPSJ3aGl0ZSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAwLjk1MzI0NykiLz4KPC9jbGlwUGF0aD4KPC9kZWZzPgo8L3N2Zz4K';
 $('ddLogo').src = DD_LOGO;
 // "Meet Narad": who he is and where he comes from. Opened from the footer or by
-// clicking the big Narad on the home and login screens.
+// clicking the big Narad on the home and welcome screens.
 function meetNarad() {
   const m = modal(`<div class="meet">
     ${narad('happy', 130)}
@@ -622,7 +635,6 @@ const say = (mood, text, sub = '', size = 120, extra = '') => `<div class="say">
 async function api(url, body) {
   const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qa-csrf': ME?.csrf || '' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && ME) { ME = null; boot(); throw new Error('Please log in again'); }
   if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status})`);
   return j;
 }
@@ -635,7 +647,7 @@ function toast(msg) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => $('toast').classList.remove('show'), 4500);
 }
-function modal(html) {
+function modal(html, { onClose } = {}) {
   const back = document.activeElement;
   const m = document.createElement('div');
   m.className = 'modal';
@@ -644,13 +656,18 @@ function modal(html) {
   const h = box.querySelector('h2');
   if (h) (h.id = h.id || `dlg${Date.now()}`), box.setAttribute('aria-labelledby', h.id);
   const close = () => {
+    if (!m.isConnected) return;
     m.remove();
+    onClose?.();
     document.removeEventListener('keydown', onKey, true);
     if (back?.isConnected) back.focus();
   };
   // Esc closes; Tab stays inside the dialog.
   const onKey = (e) => {
     if (!m.isConnected) return document.removeEventListener('keydown', onKey, true);
+    // Only the top dialog reacts (a question can open over another dialog).
+    const all = document.querySelectorAll('.modal');
+    if (all[all.length - 1] !== m) return;
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     if (e.key === 'Tab') {
       const f = [...box.querySelectorAll('button,a[href],input,select,textarea,[tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
@@ -764,7 +781,6 @@ const repoName = (r) => String(r || '').replace(/\.git$/, '').replace(/\/+$/, ''
 const COLORS = ['#6E56F8', '#FF6B4A', '#14B3A3', '#E5A000', '#E5484D', '#3B82F6'];
 const colorFor = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
-const firstName = () => String(ME?.user || '').split(/[._\s-]/)[0].replace(/^./, (c) => c.toUpperCase());
 function celebrate() {
   const colors = ['#6E56F8', '#FF6B4A', '#14B3A3', '#FFC23D', '#FF8FA3'];
   for (let i = 0; i < 110; i++) {
@@ -779,80 +795,101 @@ function celebrate() {
   }
 }
 
-// ---------- login ----------
+// ---------- start ----------
 async function boot() {
-  const r = await fetch('/api/me').then((x) => x.json()).catch(() => ({ loggedIn: false }));
-  if (!r.loggedIn) {
+  const r = await fetch('/api/me').then((x) => x.json()).catch(() => null);
+  if (!r?.csrf) {
     ME = null;
-    current = '';
-    if (es) { es.close(); es = null; }
     $('topRight').classList.add('hidden');
-    const first = r.canBootstrap;
-    $('app').innerHTML = `<div class="gate screen">
-      <section class="stage" aria-label="About Narad">
-        <span class="tag">✦ Narad · Shopify QA</span>
-        <h2>Teeno lok ki <em>khabar.</em></h2>
-        <p class="lead2">Desktop, tablet, mobile. Narad visits your store in all three worlds, brings back what’s broken, slow or off-design, and fixes it.</p>
-        <div class="world" aria-hidden="true">
-          <div class="path"></div>
-          <div class="flyer">${narad('happy', 96)}</div>
-          <div class="devs">
-            <div class="dev desk"><div class="scr"><i class="h"></i><i></i><i class="s"></i></div><b>✓</b>Desktop</div>
-            <div class="dev tab"><div class="scr"><i class="h"></i><i></i><i class="s"></i><i></i></div><b>✓</b>Tablet</div>
-            <div class="dev phone"><div class="scr"><i class="h"></i><i></i><i class="s"></i><i></i></div><b>✓</b>Mobile</div>
-          </div>
-        </div>
-        <div class="khabar-h">The kind of khabar he brings back</div>
-        <ul class="khabar">
-          <li><i>📱</i>Menu button hidden on phones<span>Fixed</span></li>
-          <li><i>🖥️</i>Big banner image loads slowly<span>Fixed</span></li>
-          <li><i>📲</i>Price overlaps the photo on tablets<span>Fixed</span></li>
-        </ul>
-      </section>
-      <section class="door">
-        <h1>${first ? 'Narayan Narayan! 🙏' : 'Welcome back!'}</h1>
-        <p class="sub">${first ? 'I’m Narad. First, create the admin account for your team.' : 'Log in to check a store.'}</p>
-        <form id="loginForm" novalidate>
-          <div><label class="lbl" for="lname">Your name</label><input type="text" id="lname" autocomplete="username" placeholder="e.g. rinkesh" required></div>
-          <div><label class="lbl" for="lpass">Password</label><div class="pw"><input type="password" id="lpass" autocomplete="${first ? 'new-password' : 'current-password'}" placeholder="${first ? 'At least 10 characters' : 'Your password'}" required><button type="button" id="pwShow" aria-label="Show password" aria-pressed="false">Show</button></div></div>
-          <button class="btn primary big" id="loginBtn" type="submit">${first ? 'Create my account' : 'Log in'} →</button>
-        </form>
-        ${first ? '' : '<p class="help">No account? Ask your team admin to add you.</p>'}
-        <div class="lock">🔒 For the Dynamic Dreamz team only. Everything stays on this office PC.</div>
-      </section>
-    </div>`;
-    const go = async (e) => {
-      e?.preventDefault();
-      const b = $('loginBtn');
-      b.disabled = true;
-      try { await post(first ? '/api/bootstrap' : '/api/login', { name: $('lname').value.trim(), password: $('lpass').value }); boot(); } catch (err) { toast(err.message); b.disabled = false; }
-    };
-    $('loginForm').onsubmit = go;
-    $('pwShow').onclick = () => {
-      const i = $('lpass'), show = i.type === 'password';
-      i.type = show ? 'text' : 'password';
-      $('pwShow').textContent = show ? 'Hide' : 'Show';
-      $('pwShow').setAttribute('aria-pressed', show);
-      $('pwShow').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-    };
-    $('lname').focus();
+    $('app').innerHTML = `<div class="screen"><div class="hero">${narad('worry', 150)}<div><h1>I can’t reach the dashboard.</h1><p class="lead">Check that the Narad window is still open on this computer, then reload this page.</p></div></div></div>`;
     return;
   }
   ME = r;
+  if (!ME.named) return askName();
   $('topRight').classList.remove('hidden');
-  $('avatar').textContent = (ME.user || '?')[0].toUpperCase();
-  $('avatar').title = ME.user;
-  $('menuName').textContent = ME.user;
-  $('teamBtn').classList.toggle('hidden', ME.role !== 'admin' || ME.local);
-  $('logoutBtn').classList.toggle('hidden', ME.local);
+  $('nameTxt').textContent = ME.user;
   loadRecent();
   loadHealth(false);
   connect();
   render(true);
 }
-$('avatar').onclick = (e) => { e.stopPropagation(); $('menu').classList.toggle('hidden'); };
-document.addEventListener('click', () => $('menu').classList.add('hidden'));
-$('logoutBtn').onclick = async () => { await post('/api/logout').catch(() => {}); ME = null; boot(); };
+// ---------- your name: asked once, saved on this computer, changeable from the top bar ----------
+const NAME_RULE = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,39}$/u;
+const nameField = (value = '') => `<div><label class="lbl" for="yourName">Your name</label><input type="text" id="yourName" value="${esc(value)}" maxlength="40" autocomplete="name" placeholder="e.g. Gabbar" required></div>`;
+async function saveName(input, button) {
+  const name = input.value.replace(/\s+/g, ' ').trim();
+  if (!NAME_RULE.test(name)) { toast('Use 1–40 letters or digits (space, dot, dash, underscore and apostrophe are fine).'); input.focus(); return false; }
+  button.disabled = true;
+  try { await post('/api/profile', { name }); return true; } catch (e) { toast(e.message); button.disabled = false; return false; }
+}
+function askName() {
+  $('topRight').classList.add('hidden');
+  current = '';
+  $('app').innerHTML = `<div class="gate screen">
+    <section class="stage" aria-label="About Narad">
+      <span class="tag">✦ Narad · Shopify QA</span>
+      <h2>Teeno lok ki <em>khabar.</em></h2>
+      <p class="lead2">Desktop, tablet, mobile. Narad visits your store in all three worlds, brings back what’s broken, slow or off-design, and fixes it.</p>
+      <div class="world" aria-hidden="true">
+        <div class="path"></div>
+        <div class="flyer">${narad('happy', 96)}</div>
+        <div class="devs">
+          <div class="dev desk"><div class="scr"><i class="h"></i><i></i><i class="s"></i></div><b>✓</b>Desktop</div>
+          <div class="dev tab"><div class="scr"><i class="h"></i><i></i><i class="s"></i><i></i></div><b>✓</b>Tablet</div>
+          <div class="dev phone"><div class="scr"><i class="h"></i><i></i><i class="s"></i><i></i></div><b>✓</b>Mobile</div>
+        </div>
+      </div>
+      <div class="khabar-h">The kind of khabar he brings back</div>
+      <ul class="khabar">
+        <li><i>📱</i>Menu button hidden on phones<span>Fixed</span></li>
+        <li><i>🖥️</i>Big banner image loads slowly<span>Fixed</span></li>
+        <li><i>📲</i>Price overlaps the photo on tablets<span>Fixed</span></li>
+      </ul>
+    </section>
+    <section class="door">
+      <span class="step">👋 First time here · 5 seconds</span>
+      <h1>Narayan Narayan! 🙏</h1>
+      <p class="sub">I’m Narad. Before we travel the three worlds together, tell me what to call you.</p>
+      <div class="hello" id="hello">${narad('ask', 62)}<div class="bubble" id="helloTxt" aria-live="polite">Pranam! And you are…?</div></div>
+      <form id="nameForm" novalidate>
+        <div><label class="lbl" for="yourName">Your name</label><input type="text" id="yourName" maxlength="40" autocomplete="name" placeholder="e.g. Gabbar" required>
+          <div class="field-foot"><span id="nameHint">Letters, digits and spaces</span><span id="nameCount">0/40</span></div></div>
+        <button class="btn coral big" id="nameSave" type="submit" disabled>Let’s begin →</button>
+      </form>
+      <div class="lock">🔒 Saved only on this computer. Change it any time from the top bar.</div>
+    </section>
+  </div>`;
+  const input = $('yourName'), btn = $('nameSave'), hello = $('hello'), txt = $('helloTxt');
+  let last = '';
+  input.oninput = () => {
+    const name = input.value.replace(/\s+/g, ' ').trim();
+    const ok = NAME_RULE.test(name);
+    $('nameCount').textContent = `${input.value.length}/40`;
+    $('nameHint').textContent = name && !ok ? "Start with a letter or digit. Extras allowed: . - _ '" : 'Letters, digits and spaces';
+    $('nameHint').classList.toggle('bad', !!name && !ok);
+    btn.disabled = !ok;
+    hello.classList.toggle('ready', ok);
+    const html = ok ? `Pranam, <b>${esc(name.split(' ')[0])}</b>! Ready when you are.` : 'Pranam! And you are…?';
+    if (html !== last) { last = html; txt.innerHTML = html; txt.classList.remove('pop'); void txt.offsetWidth; txt.classList.add('pop'); }
+  };
+  $('nameForm').onsubmit = async (e) => { e.preventDefault(); if (await saveName(input, btn)) { celebrate(); boot(); } };
+  input.focus();
+}
+$('nameBtn').onclick = () => {
+  const m = modal(`<h2>Change your name</h2><p class="muted" style="font-weight:600">Used for checkups you start from now on. Past runs keep the name they had.</p>
+    <form id="nameEdit" novalidate style="margin-top:14px">${nameField(ME.user)}
+    <div class="row"><span class="spacer"></span><button class="btn small" type="button" data-close>Cancel</button><button class="btn primary small" id="nameEditSave" type="submit">Save</button></div></form>`);
+  const input = m.querySelector('#yourName');
+  input.select();
+  m.querySelector('#nameEdit').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!(await saveName(input, m.querySelector('#nameEditSave')))) return;
+    m.close();
+    const me = await fetch('/api/me').then((x) => x.json()).catch(() => null);
+    if (me?.csrf) { ME = me; $('nameTxt').textContent = ME.user; if (current === 'home') render(true); }
+    toast('Name saved.');
+  };
+};
 $('brandBtn').onclick = () => { if (!['running', 'fixing', 'awaiting_approval'].includes(S.status)) { dismissed = S.id; view = 'home'; render(true); } };
 
 // ---------- is this computer ready? ----------
@@ -881,27 +918,28 @@ function showSetup() {
 }
 $('setupBtn').onclick = showSetup;
 
-// ---------- team ----------
-async function showTeam() {
-  const d = await api('/api/admin/users').catch((e) => toast(e.message));
-  if (!d) return;
-  const m = modal(`<h2>Your team</h2><p class="muted" style="font-weight:600">Everyone here can start checkups and approve fixes.</p>
-    <table class="plain" style="margin-top:12px">${d.users.map((u) => `<tr><td><b>${esc(u.name)}</b></td><td>${u.role === 'admin' ? '<span class="pill violet">Admin</span>' : '<span class="pill grey">Member</span>'}</td><td class="muted">since ${esc(u.created.slice(0, 10))}</td><td style="text-align:right">${u.name === ME.user ? '<span class="muted">you</span>' : `<button class="btn small" data-rm="${esc(u.name)}">Remove</button>`}</td></tr>`).join('')}</table>
-    <h3 style="margin-top:22px">Add someone</h3>
-    <div class="grid2" style="margin-top:10px"><input type="text" id="tn" placeholder="Their name" autocomplete="off"><input type="password" id="tp" placeholder="Password (10+ characters)" autocomplete="new-password"></div>
-    <label class="toggle-line"><input type="checkbox" id="ta"> Make them an admin (can manage the team)</label>
-    <p class="muted" style="font-size:13.5px;font-weight:600;margin-top:8px">Tell them their name and password in person or by chat. To reset a password, remove and add them again.</p>
-    <details style="margin-top:16px"><summary class="muted" style="cursor:pointer;font-weight:800">Activity log</summary><table class="plain">${d.audit.map((a) => `<tr><td class="muted">${esc(new Date(a.t).toLocaleString())}</td><td>${esc(a.user)}</td><td>${esc(a.action)}</td><td class="muted">${esc(a.detail)}</td></tr>`).join('')}</table></details>
-    <div class="row"><span class="spacer"></span><button class="btn small" data-close>Close</button><button class="btn primary small" id="tadd">Add person</button></div>`);
-  m.querySelector('#tadd').onclick = async () => {
-    try { await post('/api/admin/users/add', { name: m.querySelector('#tn').value.trim(), password: m.querySelector('#tp').value, role: m.querySelector('#ta').checked ? 'admin' : 'member' }); m.remove(); toast('Added!'); showTeam(); } catch (e) { toast(e.message); }
-  };
-  m.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => {
-    if (!confirm(`Remove ${b.dataset.rm}? They are logged out right away.`)) return;
-    try { await post('/api/admin/users/remove', { name: b.dataset.rm }); m.remove(); showTeam(); } catch (e) { toast(e.message); }
-  }));
+/**
+ * Narad asks a yes/no question in a styled dialog (never the browser's confirm()).
+ * Resolves true for the main button, false for Cancel, Esc or a click outside.
+ * tone 'danger' = red button and Cancel gets the focus, so Enter never stops work by accident.
+ */
+function ask({ title, text = '', ok = 'Yes', cancel = 'Cancel', tone = 'primary', mood = 'ask', icon = '' }) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const danger = tone === 'danger';
+    const m = modal(`<div class="ask ${danger ? 'is-danger' : ''}">
+        <div class="ask-art">${narad(mood, 92)}${icon ? `<span class="ask-badge" aria-hidden="true">${icon}</span>` : ''}</div>
+        <h2>${esc(title)}</h2>
+        ${text ? `<p class="ask-text">${esc(text)}</p>` : ''}
+        <div class="ask-row">
+          <button class="btn ghost" data-close ${danger ? 'autofocus' : ''}>${esc(cancel)}</button>
+          <button class="btn ${danger ? 'danger' : 'primary'}" data-ok ${danger ? '' : 'autofocus'}>${esc(ok)}</button>
+        </div></div>`, { onClose: () => resolve(answer) });
+    m.classList.add('ask-modal');
+    m.firstElementChild.classList.toggle('danger', danger);
+    m.querySelector('[data-ok]').onclick = () => { answer = true; m.close(); };
+  });
 }
-$('teamBtn').onclick = showTeam;
 
 // ---------- data ----------
 async function loadRecent() {
@@ -913,15 +951,16 @@ function connect() {
   if (es) es.close();
   es = new EventSource('/api/events');
   es.onmessage = (e) => { S = JSON.parse(e.data); updateBadge(); render(); updateStoryLog(); };
-  // On a dropped stream, check the login first: after a logout or expiry show the login screen
-  // instead of retrying forever.
+  // On a dropped stream (dashboard restarted or stopped), keep trying. A restarted dashboard
+  // has a new CSRF token, so read /api/me again before reconnecting.
   es.onerror = () => {
     es.close(); es = null;
-    setTimeout(async () => {
+    const retry = () => setTimeout(async () => {
       if (!ME) return;
-      const me = await fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
-      if (me && !me.loggedIn) { ME = null; boot(); } else connect();
+      const me = await fetch('/api/me').then((r) => r.json()).catch(() => null);
+      if (me?.csrf) { ME = me; connect(); } else retry();
     }, 2500);
+    retry();
   };
 }
 setInterval(() => { if (ME && current === 'story') renderStory(false); }, 5000);
@@ -969,7 +1008,7 @@ function renderHome() {
       ${narad('smile', 170, 'wave')}
       <div>
         ${motto()}
-        <h1>${greet()}${ME.local ? '' : `, ${esc(firstName())}`}! <span>Let’s check a store.</span></h1>
+        <h1>${greet()}, ${esc(String(ME.user).split(' ')[0])}! <span>Let’s check a store.</span></h1>
         <p class="lead">I visit the store like a shopper on a phone, a tablet and a big screen, find what’s broken, slow or off-design, and fix it for you. You only need two links.</p>
         <button class="btn coral big" id="newBtn">✨ Start a new checkup</button>
         ${fails.length ? `<span class="ready" id="fixSetup"><span class="light fail"></span>${fails.length} thing${fails.length > 1 ? 's' : ''} to set up first</span>` : HEALTH ? '<span class="ready"><span class="light ok"></span>This computer is ready</span>' : ''}
@@ -1196,7 +1235,9 @@ function renderStory(first) {
     const on = road.querySelector('.stop.checking');
     if (on) road.scrollTo({ left: on.offsetLeft - road.clientWidth / 2 + on.clientWidth / 2, behavior: first ? 'auto' : 'smooth' });
   }
-  $('stopBtn').onclick = async () => { if (confirm('Stop this checkup? Everything in progress stops, and you’ll need to start again.')) post('/api/stop').catch((e) => toast(e.message)); };
+  $('stopBtn').onclick = async () => {
+    if (await ask({ title: 'Stop this checkup?', text: 'Everything in progress stops, and you’ll need to start again from the beginning.', ok: 'Yes, stop it', cancel: 'Keep checking', tone: 'danger', mood: 'worry', icon: '✋' })) post('/api/stop').catch((e) => toast(e.message));
+  };
   wireDesignQuestion();
   document.querySelectorAll('.postcard .shot[data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
 }
@@ -1288,7 +1329,9 @@ function renderReview(first) {
   a.querySelectorAll('.pcard input[type=checkbox]').forEach((cb) => (cb.onchange = () => { const card = cb.closest('.pcard'); cb.checked ? selected.add(card.dataset.id) : selected.delete(card.dataset.id); card.classList.toggle('on', cb.checked); updateDock(); }));
   a.querySelectorAll('.pcard .img[data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
   a.querySelectorAll('[data-preview]').forEach((b) => (b.onclick = async () => { b.disabled = true; b.innerHTML = '<span class="spin"></span> Preparing…'; try { await post('/api/preview', { id: b.dataset.preview }); } catch (e) { toast(e.message); b.disabled = false; b.textContent = '👀 Show me the change'; } }));
-  $('skipBtn').onclick = async () => { if (confirm('Finish without fixing anything? You keep the report.')) post('/api/skip-fixes').catch((e) => toast(e.message)); };
+  $('skipBtn').onclick = async () => {
+    if (await ask({ title: 'Finish without fixing anything?', text: 'You keep the bug report. Nothing in the store’s code is changed.', ok: 'Just the report', cancel: 'Go back to fixes', mood: 'ask', icon: '📄' })) post('/api/skip-fixes').catch((e) => toast(e.message));
+  };
   $('fixBtn').onclick = async (e) => {
     if (!selected.size) return;
     e.currentTarget.disabled = true;

@@ -29,7 +29,6 @@
     "check-storefront": "node scripts/check-storefront.js",
     "fix-branch": "node scripts/fix-branch.js",
     "dashboard": "node scripts/dashboard/server.js",
-    "qa-users": "node scripts/dashboard/users.js",
     "install-launcher": "node scripts/install-launcher.js"
   },
   "devDependencies": {

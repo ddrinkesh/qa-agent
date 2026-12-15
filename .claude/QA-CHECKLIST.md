@@ -115,3 +115,12 @@ Test one URL per template. Use test products from the store config.
 - [ ] `PAGE-SPEED.md` budgets pass
 - [ ] `CODE-REVIEW.md` rules pass, Theme Check has no errors
 - [ ] `SECURITY.md` checks pass
+
+## 18. Shopper walks and layout sweep (automated)
+Run on every device in the functional and UX scopes (`tests/core/journey.spec.js`). Phones and tablets tap; desktops click and hover.
+- [ ] Browse walk: home → close pop-up → menu → collection → product → next photo → pick an option → Add to cart → cart → + quantity → Check out (STOP). Live audits stop before Add to cart.
+- [ ] Search walk: search icon → type like a person → suggestions → Enter → first result
+- [ ] Each failed step is reported with the steps to repeat it (`J-*` checks)
+- [ ] A control hidden under another element is reported (`J-covered`, `L-covered-control`)
+- [ ] Layout sweep after every step and on every template (`tests/support/layout-sweep.js`): sideways scroll with the element that causes it, text on text, cut-off text, content cut at the screen edge, broken or stretched images, sticky bars covering more than 35% of a phone screen
+- [ ] Bug screenshots are marked (`tests/support/mark.js`): red box and label on the broken part, plus a close-up, in one image

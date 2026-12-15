@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 // Installs the `qa` command (~/.local/bin/qa) and a "Shopify QA" desktop icon (Linux).
-//   npm run install-launcher            office network mode (HTTPS + logins)
-//   npm run install-launcher -- --local this PC only
+//   npm run install-launcher
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT } from './lib/config.js';
-import { parseArgs } from './lib/args.js';
 
-const args = parseArgs();
 const home = os.homedir();
 const launcher = path.join(ROOT, 'bin', 'qa');
 const binDir = path.join(home, '.local', 'bin');
@@ -36,7 +33,7 @@ if (process.platform === 'linux') {
 Type=Application
 Name=Narad
 Comment=Teeno lok ki khabar. Desktop, tablet, mobile. Checks a Shopify theme, fixes bugs, writes PDF reports
-Exec=${launcher}${args.local ? ' --local' : ''}
+Exec=${launcher}
 Icon=${icon}
 Terminal=true
 Categories=Development;

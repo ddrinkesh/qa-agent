@@ -1,18 +1,20 @@
-// Setup check (what the QA PC needs) and run history for the dashboard.
+// Setup check (what this PC needs), run history and audit log for the dashboard.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT } from '../lib/config.js';
-import { DASH_DIR } from './auth.js';
+import { STATE_DIR } from '../lib/state.js';
 import { runClaude, extractJson } from '../lib/claude-headless.js';
+
+export const DASH_DIR = process.env.QA_DASHBOARD_DIR || path.join(STATE_DIR, 'dashboard');
 
 const run = (cmd, args, timeout = 20_000) =>
   new Promise((resolve) => {
     execFile(cmd, args, { timeout, env: { ...process.env, NO_COLOR: '1', SHOPIFY_CLI_NO_ANALYTICS: '1' } }, (err, stdout, stderr) => resolve({ ok: !err, code: err?.code, out: String(stdout || ''), err: String(stderr || '') }));
   });
 
-/** Each item: { key, label, status: ok|warn|fail, detail, fix } — fix = what to do on the QA PC. */
+/** Each item: { key, label, status: ok|warn|fail, detail, fix } — fix = what to do on this PC. */
 export async function health({ figma = false } = {}) {
   const items = [];
   const add = (key, label, status, detail, fix = '') => items.push({ key, label, status, detail, fix });
@@ -28,36 +30,34 @@ export async function health({ figma = false } = {}) {
   }
   add('browser', 'Test browser (Chromium)', browserOk ? 'ok' : 'fail', browserOk ? 'installed' : 'missing', 'Run: qa (it installs it), or npx playwright install chromium');
 
-  const [shop, claude, git, gname, gh, ssl] = await Promise.all([
+  const [shop, claude, git, gname, gh] = await Promise.all([
     run('shopify', ['version']),
     run('claude', ['auth', 'status']),
     run('git', ['--version']),
     run('git', ['config', '--global', 'user.name']),
     run('gh', ['auth', 'status']),
-    run('openssl', ['version']),
   ]);
-  add('shopify', 'Shopify CLI', shop.ok ? 'ok' : 'fail', shop.ok ? shop.out.trim().split('\n').pop() : 'not found', 'Install: npm install -g @shopify/cli. Each store needs one login on the QA PC: shopify theme list --store <shop>.myshopify.com');
+  add('shopify', 'Shopify CLI', shop.ok ? 'ok' : 'fail', shop.ok ? shop.out.trim().split('\n').pop() : 'not found', 'Install: npm install -g @shopify/cli. Each store needs one login on this PC: shopify theme list --store <shop>.myshopify.com');
   let cl = null;
   try {
     cl = JSON.parse(claude.out);
   } catch {
     /* not JSON */
   }
-  add('claude', 'Claude Code (AI review and fixes)', cl?.loggedIn ? 'ok' : 'fail', cl?.loggedIn ? `logged in${cl.loginExpiresAt ? `, until ${cl.loginExpiresAt.slice(0, 10)}` : ''}` : 'not logged in', 'On the QA PC run: claude auth login');
-  add('git', 'Git', git.ok && gname.out.trim() ? 'ok' : git.ok ? 'warn' : 'fail', git.ok ? `${git.out.trim()}${gname.out.trim() ? `, commits as ${gname.out.trim()}` : ', no user.name'}` : 'not found', 'Set the commit name: git config --global user.name "QA Agent"; private repos need an SSH key or a credential helper on the QA PC.');
+  add('claude', 'Claude Code (AI review and fixes)', cl?.loggedIn ? 'ok' : 'fail', cl?.loggedIn ? `logged in${cl.loginExpiresAt ? `, until ${cl.loginExpiresAt.slice(0, 10)}` : ''}` : 'not logged in', 'On this PC run: claude auth login');
+  add('git', 'Git', git.ok && gname.out.trim() ? 'ok' : git.ok ? 'warn' : 'fail', git.ok ? `${git.out.trim()}${gname.out.trim() ? `, commits as ${gname.out.trim()}` : ', no user.name'}` : 'not found', 'Set the commit name: git config --global user.name "QA Agent"; private repos need an SSH key or a credential helper on this PC.');
   add('github', 'GitHub CLI (optional)', gh.ok ? 'ok' : 'warn', gh.ok ? 'logged in: PRs are created directly' : 'not installed: "Send fixes" pushes the branch and opens the GitHub "Create pull request" page', 'Optional: install gh and run gh auth login');
-  add('https', 'HTTPS for the office network', ssl.ok ? 'ok' : 'fail', ssl.ok ? ssl.out.trim() : 'openssl not found', 'Install openssl');
 
   if (figma) {
     try {
       const r = await runClaude({ prompt: 'Call mcp__plugin_figma_figma__whoami once. Reply with JSON only: {"ok":true|false,"handle":"..."}', allowedTools: ['mcp__plugin_figma_figma__whoami'], env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }, timeoutMs: 120_000 });
       const j = extractJson(r.text);
-      add('figma', 'Figma (design checks)', j.ok ? 'ok' : 'fail', j.ok ? `connected as ${j.handle}` : 'not connected', 'On the QA PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
+      add('figma', 'Figma (design checks)', j.ok ? 'ok' : 'fail', j.ok ? `connected as ${j.handle}` : 'not connected', 'On this PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
     } catch (e) {
-      add('figma', 'Figma (design checks)', 'fail', String(e.message).slice(0, 160), 'On the QA PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
+      add('figma', 'Figma (design checks)', 'fail', String(e.message).slice(0, 160), 'On this PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
     }
   } else {
-    add('figma', 'Figma (design checks)', 'warn', 'not tested yet (click Test Figma)', 'On the QA PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
+    add('figma', 'Figma (design checks)', 'warn', 'not tested yet (click Test Figma)', 'On this PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
   }
   return { items, ok: !items.some((i) => i.status === 'fail') };
 }
@@ -89,5 +89,36 @@ export function recentProjects(n = 8) {
     if (out.length >= n) break;
   }
   return out;
+}
+// ---- profile: the name of the person who uses this PC (asked once, changeable) ----
+const PROFILE = path.join(DASH_DIR, 'profile.json');
+// Letters in any script, digits, space, dot, dash, underscore, apostrophe: 1–40 characters.
+const NAME_OK = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,39}$/u;
+export function readName() {
+  try {
+    const n = String(JSON.parse(fs.readFileSync(PROFILE, 'utf8')).name || '').trim();
+    return NAME_OK.test(n) ? n : '';
+  } catch {
+    return '';
+  }
+}
+export function saveName(raw) {
+  const name = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!NAME_OK.test(name)) {
+    const e = new Error('Name: 1–40 letters or digits (space, dot, dash, underscore and apostrophe are fine)');
+    e.userFacing = true;
+    throw e;
+  }
+  fs.mkdirSync(DASH_DIR, { recursive: true, mode: 0o700 });
+  const tmp = `${PROFILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ name, updated: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(tmp, PROFILE);
+  return name;
+}
+
+// ---- audit: who started, approved, pushed or stopped what ----
+export function audit(user, action, detail = '') {
+  fs.mkdirSync(DASH_DIR, { recursive: true, mode: 0o700 });
+  fs.appendFileSync(path.join(DASH_DIR, 'audit.log'), JSON.stringify({ t: new Date().toISOString(), user, action, detail: String(detail).slice(0, 300) }) + '\n');
 }
 export const fileUrl = (p) => (p && fs.existsSync(p) ? `/files/${encodeURIComponent(path.relative(ROOT, p))}` : null);

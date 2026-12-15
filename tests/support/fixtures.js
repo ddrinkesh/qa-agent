@@ -6,6 +6,7 @@ import { loadStore, storefrontUrl, baseUrl, ROOT } from '../../scripts/lib/confi
 import { finding, appendFindings } from '../../scripts/lib/findings.js';
 import { isBeacon } from '../../scripts/lib/tracking.js';
 import { safetyDecision, storeHosts } from './safety.js';
+import { markedShot } from './mark.js';
 
 const cfg = loadStore(process.env.QA_STORE, { scopes: ['functional'] });
 cfg.preview_theme_id = process.env.QA_THEME_ID || (cfg.preview_theme_id ? String(cfg.preview_theme_id) : '');
@@ -153,8 +154,12 @@ export async function firstVisible(page, selector, { timeout = 3000 } = {}) {
   return null;
 }
 
-/** Save a screenshot into the run dir and return its relative path for findings. */
-export async function snap(page, qa, name) {
+/**
+ * Save a screenshot into the run dir and return its relative path for findings.
+ * With marks ([{ target, label }]) the broken part gets a red box, a label and a close-up.
+ */
+export async function snap(page, qa, name, marks, opts) {
+  if (marks?.length) return markedShot(page, qa, name, marks, opts);
   const rel = path.join('screenshots', `${name}-${qa.device}-${qa.browser}.png`.replace(/[^\w.-]+/g, '_'));
   await page.screenshot({ path: path.join(qa.runDir, rel), fullPage: false }).catch(() => {});
   return rel;
