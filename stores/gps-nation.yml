@@ -1,0 +1,14 @@
+# Created by the QA dashboard on 2026-12-15 from https://github.com/Shopify-DD-Team/gps-nation
+# Review and extend (pages, apps, markets, figma_url). Secrets go in .env, never here.
+name: gps-nation
+access: admin
+domain: gps-nation.myshopify.com
+theme_type: dawn
+# preview_theme_id is set per session: the Shopify CLI development theme
+password_env: GPS_NATION_STOREFRONT_PASSWORD   # only if the storefront is password protected
+token_env: GPS_NATION_THEME_TOKEN              # optional Theme Access token; else the shopify CLI login is used
+apps: []
+checkout_mode: reach_only
+dev_store: false
+budgets: default
+devices: [mobile, desktop]
