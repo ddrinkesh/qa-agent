@@ -26,6 +26,10 @@
     "secret-scan": "node scripts/security-scan.js --repo",
     "prepare": "git config core.hooksPath .githooks || true",
     "selftest:e2e": "node scripts/test/e2e.js",
+    "selftest:browser": "node --test scripts/test/design.browser.js scripts/test/dashboard.browser.js scripts/test/speed.browser.js",
+    "selftest:clean": "node scripts/test/clean.js",
+    "selftest:refused": "node scripts/test/refused.js",
+    "selftest:writes": "node scripts/test/writes.js",
     "check-storefront": "node scripts/check-storefront.js",
     "fix-branch": "node scripts/fix-branch.js",
     "dashboard": "node scripts/dashboard/server.js",
@@ -36,6 +40,7 @@
     "@playwright/test": "^1.66.0",
     "dotenv": "^18.0.10",
     "js-yaml": "^5.6.0",
-    "lighthouse": "^13.8.0"
+    "lighthouse": "^13.8.0",
+    "puppeteer-core": "^26.1.0"
   }
 }

@@ -10,12 +10,13 @@ import { parseArgs, list, die } from './lib/args.js';
 import { loadStore, ROOT } from './lib/config.js';
 import { newRunId, runDir } from './lib/state.js';
 import { guard } from './guard-theme.js';
+import { checkStorefront } from './lib/storefront-guard.js';
 
 const args = parseArgs();
 if (!args.store) die('Usage: npm run baseline -- --store <store> --yes [--templates home,product]');
 if (!args.yes) die('Look at the latest run screenshots first, then re-run with --yes to approve them as the baseline.');
 const cfg = loadStore(args.store, { scopes: ['design'] });
-const g = await guard(cfg, cfg.preview_theme_id);
+const g = cfg.access === 'storefront' ? await checkStorefront(cfg) : await guard(cfg, cfg.preview_theme_id);
 if (!g.ok) die(g.message, g.code);
 
 const templates = list(args.templates);
@@ -30,5 +31,6 @@ try {
 const log = path.join(ROOT, 'baselines', cfg.slug, 'APPROVALS.md');
 fs.mkdirSync(path.dirname(log), { recursive: true });
 fs.appendFileSync(log, `- ${new Date().toISOString()} · approved by ${who} · theme ${cfg.preview_theme_id} · templates ${templates.join(', ') || 'all'} · exit ${r.status}\n`);
+if (r.status !== 0) die('Playwright ended with an error: some page pictures were NOT updated. Read the output above, then run this again.', r.status || 1);
 console.log(`Baseline updated for ${cfg.slug}. Logged in baselines/${cfg.slug}/APPROVALS.md`);
-process.exit(r.status ?? 1);
+

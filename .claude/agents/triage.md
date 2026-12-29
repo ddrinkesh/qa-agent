@@ -21,7 +21,9 @@ A run directory `results/<store>/<run>/`. Read in this order:
 
 Category:
 - `bug`: theme code defect, reproducible (failed twice, or a static finding confirmed in code).
-- `flaky`: passed on retry. Report it, never hide it.
+- `flaky`: not seen when the check was repeated (`certainty: "unstable"`). Report it, never hide it, and never turn it into `bug`.
+- `certainty: "not-found"` means Narad did not recognise a control. It is no proof of a fault: keep `needs-human` unless the screenshot or the theme code settles it.
+- `certainty: "once"` means the check could not be repeated. Confirm it from the evidence before you use `bug`.
 - `app`: caused by a third-party app script, block or embed. Name the app from the script domain, snippet name or DOM, e.g. `judge.me` → Judge.me.
 - `content`: client data such as a missing image, typo, empty collection, missing meta description or broken link to a deleted page.
 - `platform`: Shopify-controlled, such as checkout, TTFB, response headers, robots.txt or sitemap generation.

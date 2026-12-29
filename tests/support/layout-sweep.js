@@ -10,6 +10,7 @@
 //
 //   await sweepLayout(page, qa, { where: 'Product page', steps });
 import { markedShot } from './mark.js';
+import { noteNotTested } from './fixtures.js';
 
 const MAX_PER_CHECK = 2;
 // Findings already recorded by this worker: the same element on the same page is reported once.
@@ -82,17 +83,32 @@ function detect({ token, isPhone, consentSel, skipSel }) {
   };
   const area = (r) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
   const inter = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
+  /** Page text and text in a pop-up, open menu or sticky bar lie on different layers: no overlap bug. */
+  const layerOf = (el) => {
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      if (['fixed', 'sticky'].includes(getComputedStyle(a).position) || a.matches('dialog, [role=dialog], [aria-modal=true]')) return a;
+    }
+    return null;
+  };
+  /** Both open the same page: a link stretched over its whole card covers the card's other links on purpose. */
+  const sameTarget = (el, hit) => {
+    const [a, b] = [el.closest('a[href]'), hit.closest('a[href]')];
+    return !!a && !!b && a.origin === b.origin && a.pathname === b.pathname;
+  };
   const textRect = (el) => {
     let box = null;
+    const lines = [];
     for (const node of el.childNodes) {
       if (node.nodeType !== 3 || !node.textContent.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const r of range.getClientRects()) {
         if (r.width < 1 || r.height < 1) continue;
+        lines.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
         box = box ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       }
     }
+    if (box) box.lines = lines;
     return box;
   };
   const isKey = (el) => !!el.closest('form[action*="/cart/add"], [class*="price" i], button, [role=button], a[href*="/cart"], [name=checkout]');
@@ -135,10 +151,18 @@ function detect({ token, isPhone, consentSel, skipSel }) {
       const b = sorted[j];
       if (b.vr.top >= a.vr.bottom) break;
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-      const x = inter(a.vr, b.vr);
-      const ov = area(x);
-      const small = Math.min(area(a.vr), area(b.vr));
-      if (ov < 40 || ov < small * 0.25) continue;
+      // Line by line: one box around a wrapped link also covers its neighbours on the same line.
+      let hit = false;
+      for (const la of a.tr.lines) {
+        for (const lb of b.tr.lines) {
+          const ca = inter(la, a.vr);
+          const cb = inter(lb, b.vr);
+          const ov = area(inter(ca, cb));
+          if (ov >= 40 && ov >= Math.min(area(ca), area(cb)) * 0.25) hit = true;
+        }
+      }
+      if (!hit) continue;
+      if (layerOf(a.el) !== layerOf(b.el)) continue;
       // Same position and same text = a duplicate layer (marquee copy, sticky clone), not an overlap.
       if (a.el.textContent.trim() === b.el.textContent.trim()) continue;
       overlaps.push([a, b]);
@@ -211,7 +235,7 @@ function detect({ token, isPhone, consentSel, skipSel }) {
     let pinned = false;
     for (let a = hit; a && a !== document.body; a = a.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(a).position)) pinned = true;
     if (pinned) continue;
-    if (!shown(hit)) continue;
+    if (!shown(hit) || sameTarget(el, hit)) continue;
     covered++;
     out.push({ check: 'L-covered-control', kind: 'covered', key: isKey(el), marks: [{ id: tag(el), label: "Can't tap" }, { id: tag(hit), label: 'Covers it' }], detail: `${desc(el)} is under ${desc(hit)}` });
   }
@@ -267,17 +291,38 @@ function severityFor(i, qa) {
  * @param opts.page   storefront path for the finding (defaults to the current URL path)
  */
 export async function sweepLayout(page, qa, { where = '', steps = [], page: pagePath } = {}) {
-  const token = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const mark = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  let token = mark();
   let issues = [];
-  try {
+  const look = (consentSel) => page.evaluate(detect, { token, isPhone: qa.device === 'mobile', consentSel, skipSel: qa.sel('preview_bar') });
+  const unmark = (t) => page.evaluate((x) => document.querySelectorAll(`[data-qa-mark^="${x}-"]`).forEach((el) => el.removeAttribute('data-qa-mark')), t).catch(() => {});
+  const sigOf = (i) => `${i.check}|${i.detail.replace(/\d+/g, '#').slice(0, 120)}`;
+  // The page may reload itself while it is looked at (a cart after a change): then look again.
+  for (let tryNo = 0; tryNo < 3; tryNo++) try {
     let consentSel = '';
     try {
       consentSel = qa.sel('consent_banner');
     } catch {
       consentSel = '';
     }
-    issues = await page.evaluate(detect, { token, isPhone: qa.device === 'mobile', consentSel, skipSel: qa.sel('preview_bar') });
-  } catch {
+    issues = await look(consentSel);
+    if (issues.length) {
+      // Second look: an animation or a late font is gone by then, a real bug is not.
+      const before = new Set(issues.map(sigOf));
+      await unmark(token);
+      await page.waitForTimeout(1200);
+      token = mark();
+      issues = (await look(consentSel)).filter((i) => before.has(sigOf(i)));
+    }
+    break;
+  } catch (e) {
+    issues = [];
+    if (tryNo < 2 && /context was destroyed|navigation/i.test(String(e?.message))) {
+      await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      continue;
+    }
+    noteNotTested(`Visual check of ${where || 'the page'} did not run: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`);
     return [];
   }
   const p = pagePath || (() => {
@@ -292,7 +337,8 @@ export async function sweepLayout(page, qa, { where = '', steps = [], page: page
   for (const i of issues) {
     counts[i.check] = (counts[i.check] || 0) + 1;
     if (counts[i.check] > MAX_PER_CHECK) continue;
-    const sig = `${qa.device}|${qa.browser}|${p}|${i.check}|${i.detail.replace(/\d+/g, '#').slice(0, 120)}`;
+    const more = issues.filter((x) => x.check === i.check).length - MAX_PER_CHECK;
+    const sig = `${qa.device}|${qa.browser}|${p}|${sigOf(i)}`;
     if (seen.has(sig)) continue;
     seen.add(sig);
     // Title names the element (merges the same bug across devices and steps, keeps different elements apart).
@@ -301,16 +347,17 @@ export async function sweepLayout(page, qa, { where = '', steps = [], page: page
     const marks = i.marks.map((m) => ({ target: page.locator(`[data-qa-mark="${m.id}"]`).first(), label: m.label }));
     const shot = await markedShot(page, qa, `layout-${i.check}-${counts[i.check]}-${p.replace(/\W+/g, '-').slice(0, 40)}-${where.replace(/\W+/g, '-').slice(0, 30)}`, marks, { title: `${title}${where ? ` · ${where}` : ''}` });
     const f = {
-      check: i.check, area: i.kind === 'covered' ? 'functional' : i.kind === 'sticky' ? 'ux' : 'design', severity: severityFor(i, qa),
+      check: i.check, area: ['covered', 'broken'].includes(i.kind) ? 'functional' : i.kind === 'sticky' ? 'ux' : 'design', severity: severityFor(i, qa),
       category: ['overflow', 'broken'].includes(i.kind) ? 'bug' : 'needs-human',
       title,
-      page: p, evidence: `${where ? `Seen on: ${where}. ` : ''}${i.detail}`, screenshot: shot,
+      page: p, evidence: `${where ? `Seen on: ${where}. ` : ''}${i.detail}${more > 0 && counts[i.check] === MAX_PER_CHECK ? ` (and ${more} more like this on the page)` : ''}`,
+      certainty: 'confirmed', // looked at twice above screenshot: shot,
       steps: steps.length ? [...steps, 'Look at the marked part of the screen'] : undefined,
     };
     if (i.kind === 'overflow') f.actual = `scrollWidth ${i.scrollWidth} > ${i.clientWidth}`;
     qa.record(f);
     recorded.push(f);
   }
-  await page.evaluate((t) => document.querySelectorAll(`[data-qa-mark^="${t}-"]`).forEach((el) => el.removeAttribute('data-qa-mark')), token).catch(() => {});
+  await unmark(token);
   return recorded;
 }

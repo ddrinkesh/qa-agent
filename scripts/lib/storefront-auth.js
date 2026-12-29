@@ -5,16 +5,17 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { secret, storefrontUrl, baseUrl } from './config.js';
 import { authStatePath } from './state.js';
-import { isBeacon } from './tracking.js';
+import { blockWrites } from './write-block.js';
 
-export async function login(cfg) {
+/** runDir (optional): where blocked and allowed page writes are logged. */
+export async function login(cfg, { runDir } = {}) {
   const statePath = authStatePath(cfg.slug);
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ baseURL: baseUrl(cfg) });
-    // Never let QA visits reach the client's analytics (also covers guard and discovery).
-    if (cfg.tracking_beacons !== 'allow') await context.route('**/*', (r) => (isBeacon(r.request().url()) ? r.abort('blockedbyclient') : r.continue()));
+    const context = await browser.newContext({ baseURL: baseUrl(cfg), serviceWorkers: 'block' });
+    // No analytics and no writes except the storefront password (also covers guard and discovery).
+    await blockWrites(context, cfg, { runDir, source: 'login' });
     const page = await context.newPage();
     const res = await page.goto(storefrontUrl(cfg, '/'), { waitUntil: 'domcontentloaded' });
     const onPassword = () => /^\/password/.test(new URL(page.url()).pathname);
@@ -26,7 +27,9 @@ export async function login(cfg) {
       if (!onPassword()) await page.goto('/password', { waitUntil: 'domcontentloaded' });
       // Dawn hides the form inside a modal; fill and submit directly.
       await page.locator('input[type="password"][name="password"]').first().fill(pw, { force: true });
-      await Promise.all([page.waitForLoadState('domcontentloaded'), page.locator('form[action*="/password"]').first().evaluate((f) => f.submit())]);
+      // Wait for the navigation itself: waitForLoadState returns at once here (this page is already
+      // loaded), and the next goto would then cancel the form post on a slow answer.
+      await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.locator('form[action*="/password"]').first().evaluate((f) => f.submit())]);
       await page.goto(storefrontUrl(cfg, '/'), { waitUntil: 'domcontentloaded' });
       if (onPassword()) throw new Error('Storefront password rejected (still on /password). Check the env value.');
     }
@@ -34,8 +37,14 @@ export async function login(cfg) {
     // parallel tests add to / clear the same cart and produces false failures.
     const state = await context.storageState();
     state.cookies = state.cookies.filter((c) => !/^cart($|_)/.test(c.name));
-    fs.writeFileSync(statePath, JSON.stringify(state));
-    return { protected: isProtected, home_status: res?.status(), context, browser, statePath };
+    // Write then rename: a parallel run never reads a half-written file.
+    const tmp = `${statePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, statePath);
+    // The host the store really renders on (often a public domain the config does not name).
+    const { hostname, origin: store_origin } = new URL(page.url());
+    const store_hosts = [hostname].filter(Boolean);
+    return { protected: isProtected, home_status: res?.status(), store_hosts, store_origin, context, browser, statePath };
   } catch (e) {
     await browser.close();
     throw e;

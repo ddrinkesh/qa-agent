@@ -1,9 +1,12 @@
 // Runs Claude Code headless (`claude -p`) from the QA agent root, so .claude/CLAUDE.md,
 // the agents and the PreToolUse hooks (guard-bash, guard-files) apply to every call.
 // The prompt goes in on stdin (no argv length limit, not visible in process lists).
-import { spawn } from 'node:child_process';
+import { spawnGroup, killTree } from './procs.js';
 import { ROOT } from './config.js';
 import { redact } from './redact.js';
+
+/** Claude's plan limit or credit is used up: the next call would fail the same way. */
+export const isUsageLimit = (msg) => /usage limit reached|hit your [\w -]*limit|limit (will )?resets? |credit balance is too low/i.test(String(msg || ''));
 
 const short = (s, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -51,12 +54,12 @@ export function runClaude({ prompt, allowedTools, permissionMode = 'default', on
     // A Stop pressed before this call: the signal is already aborted and its 'abort' event
     // will not fire again, so do not start Claude at all.
     if (signal?.aborted) return reject(new Error('stopped'));
-    const child = spawn('claude', args, { cwd: ROOT, env: { ...process.env, ...env, CLAUDE_PROJECT_DIR: ROOT }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnGroup('claude', args, { cwd: ROOT, env: { ...process.env, ...env, CLAUDE_PROJECT_DIR: ROOT }, stdio: ['pipe', 'pipe', 'pipe'] }, 'claude');
     let buf = '';
     let stderr = '';
     let result = null;
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
-    const abort = () => child.kill('SIGTERM');
+    const timer = setTimeout(() => killTree(child), timeoutMs);
+    const abort = () => killTree(child);
     signal?.addEventListener('abort', abort, { once: true });
 
     child.stdout.on('data', (d) => {

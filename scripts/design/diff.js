@@ -92,7 +92,8 @@ function pageScript() {
         cx.strokeStyle = '#d0d5dd';
         cx.strokeRect(x + 0.5, head + 0.5, w - 1, h - 1);
       });
-      out.push({ key: p.key, ratio: counted ? bad / counted : 0, compared: { w, h }, composite: cc.toDataURL('image/png') });
+      // ratio null = nearly all masked: not compared
+      out.push({ key: p.key, ratio: counted >= w * h * 0.05 ? bad / counted : null, compared: { w, h }, composite: cc.toDataURL('image/png') });
     }
     return out;
   };

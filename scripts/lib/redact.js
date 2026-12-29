@@ -9,7 +9,7 @@ export const SECRET_PATTERNS = [
   { id: 'shopify-admin-token', re: new RegExp(P('shp') + '(at|ca|pa|ss|tka)_[A-Za-z0-9]{16,}', 'g') },
   { id: 'stripe-live-key', re: new RegExp('(sk|rk)' + P('_live_') + '[A-Za-z0-9]{10,}', 'g') },
   { id: 'aws-access-key', re: new RegExp(P('AK') + 'IA[0-9A-Z]{16}', 'g') },
-  { id: 'private-key', re: new RegExp('-----BEGIN [A-Z ]*' + P('PRIVATE') + ' KEY-----', 'g') },
+  { id: 'private-key', re: new RegExp('-----BEGIN [A-Z ]*' + P('PRIVATE') + ' KEY-----[\\s\\S]*?(?:-----END [A-Z ]*' + P('PRIVATE') + ' KEY-----|$)', 'g') },
   { id: 'anthropic-key', re: new RegExp(P('sk-') + 'ant-[A-Za-z0-9_-]{20,}', 'g') },
   { id: 'github-token', re: new RegExp('gh[pousr]' + P('_') + '[A-Za-z0-9]{30,}', 'g') },
 ];
@@ -46,5 +46,12 @@ export function redact(text) {
 
 /** Deep-redact any JSON-serialisable value. */
 export function redactDeep(value) {
-  return JSON.parse(redact(JSON.stringify(value)));
+  // Strings are masked one by one: on the JSON text a quote in a password would hide it, and a number would break the JSON.
+  const walk = (v) => {
+    if (typeof v === 'string') return redact(v);
+    if (typeof v === 'number') return extraValues.has(String(v)) ? '[masked]' : v;
+    if (Array.isArray(v)) return v.map(walk);
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [redact(k), walk(x)])) : v;
+  };
+  return value === undefined ? undefined : walk(JSON.parse(JSON.stringify(value)));
 }

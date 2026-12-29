@@ -1,5 +1,5 @@
 // QA-CHECKLIST.md §2 Home.
-import { test, expect, gotoTemplate, snap } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, snap, brokenLinks } from '../support/fixtures.js';
 
 test('home: hero not lazy, videos muted, sliders usable', { tag: ['@functional', '@speed'] }, async ({ page, qa }) => {
   test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
@@ -41,8 +41,7 @@ test('home: hero not lazy, videos muted, sliders usable', { tag: ['@functional',
 
   // Featured product / collection links resolve
   const links = await page.$$eval('main a[href*="/products/"], main a[href*="/collections/"]', (as) => [...new Set(as.map((a) => a.getAttribute('href')))].slice(0, 15));
-  for (const href of links) {
-    const r = await page.request.get(href.split('#')[0], { maxRedirects: 5 }).catch(() => null);
-    if (!r || r.status() >= 400) qa.record({ check: 'H-featured-link', area: 'functional', severity: 'medium', category: 'content', title: `Home link returns ${r?.status() ?? 'no response'}`, page: '/', evidence: href });
+  for (const { href, status } of await brokenLinks(page, links, 'Home page links')) {
+    qa.record({ check: 'H-featured-link', area: 'functional', severity: 'medium', category: 'content', title: `Home link returns ${status}`, page: '/', evidence: href });
   }
 });

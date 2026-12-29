@@ -26,7 +26,8 @@ function img(file, cls = 'shot') {
   const raw = path.extname(file).slice(1).toLowerCase();
   if (!IMG_EXT.has(raw)) return '';
   const st = fs.statSync(file);
-  if (!st.isFile() || st.size > 4 * 1024 * 1024) return '';
+  if (!st.isFile()) return '';
+  if (st.size > 16 * 1024 * 1024) return `<div class="noshot">Picture too large for this PDF: ${esc(path.basename(file))}</div>`;
   const ext = raw === 'jpg' ? 'jpeg' : raw;
   return `<img class="${cls}" src="data:image/${ext};base64,${fs.readFileSync(file).toString('base64')}">`;
 }
@@ -71,12 +72,15 @@ function diff(text, max = 160) {
   return `<pre class="diff">${shown.join('\n')}</pre>`;
 }
 
+const CERTAIN = { confirmed: 'Seen again when the check was repeated', unstable: 'Seen once, not when repeated', once: 'Could not be repeated: check by hand', 'not-found': 'The control was not found. It may exist under another name: check by hand' };
+
 function issueCard(f) {
   const where = [f.pages?.length ? f.pages.slice(0, 5).join(', ') : null, f.devices?.length ? f.devices.join(', ') : null].filter(Boolean).join(' · ');
   const rows = [
     where && ['Page + device', esc(where)],
     f.steps?.length && ['Steps', esc([].concat(f.steps).join(' → '))],
     (f.expected || f.actual) && ['Expected vs actual', `${esc(f.expected ?? '—')} <b>vs</b> ${esc(f.actual ?? '—')}`],
+    CERTAIN[f.certainty] && ['How sure', esc(CERTAIN[f.certainty])],
     ['Cause', esc(f.cause || (f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : 'unknown'))],
     f.evidence && ['Evidence', `<code>${esc(String(f.evidence).slice(0, 420))}</code>`],
     f.wcag && ['WCAG', esc(f.wcag)],
@@ -151,7 +155,7 @@ export function renderHtml(m) {
   L.push('<h2>Scores</h2><div class="rings">');
   for (const a of AREAS) L.push(ring(AREA_LABEL[a], m.scores?.[a], m.scoresBefore?.[a]));
   L.push('</div>');
-  L.push(`<div class="counts">${['critical', 'high', 'medium', 'low'].map((s) => `<div class="count" style="background:${SEV_COLOR[s]}"><b>${counts[s] ?? 0}</b>${cap(s)}</div>`).join('')}</div>`);
+  L.push(`<div class="counts">${['critical', 'high', 'medium', 'low'].map((s) => `<div class="count" style="background:${SEV_COLOR[s]}"><b>${counts[s] ?? 0}</b>${cap(s)}</div>`).join('')}${counts.check === undefined ? '' : `<div class="count" style="background:#5925dc"><b>${counts.check}</b>Check by hand</div>`}</div>`);
   L.push(`<div class="muted">${esc(m.scoreFormula || '')}</div>`);
 
   if (m.designRows?.length) {

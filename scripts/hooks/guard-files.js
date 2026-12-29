@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SECRET_PATTERNS } from '../lib/redact.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+const ROOT = fs.realpathSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..'));
 const THEME_DIR = /(^|\/)(layout|sections|snippets|blocks|templates|assets|config|locales)\//;
 
 function registeredDuplicates() {
@@ -20,7 +20,7 @@ function registeredDuplicates() {
     // Only well-formed entries count: a store like "../.." would otherwise unlock any folder.
     return JSON.parse(fs.readFileSync(path.join(ROOT, '.qa-state', 'duplicates.json'), 'utf8'))
       .filter((d) => /^[a-z0-9][a-z0-9-]*$/.test(String(d?.store)) && /^\d{6,}$|^(git|clone)-[\w-]+$/.test(String(d?.theme_id)))
-      .map((d) => path.join(ROOT, 'work', d.store, String(d.theme_id)) + path.sep);
+      .map((d) => real(path.join(ROOT, 'work', d.store, String(d.theme_id))) + path.sep);
   } catch {
     return [];
   }
@@ -28,17 +28,27 @@ function registeredDuplicates() {
 
 const inside = (abs, dir) => abs === dir || abs.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
+/** The path with every link followed; parts that do not exist yet are kept as written. */
+function real(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    const up = path.dirname(p);
+    return up === p ? p : path.join(real(up), path.basename(p));
+  }
+}
+
 /** Extra limits for headless runs started by the dashboard (see QA_EDIT_ROOT above). */
 function sandbox(tool, abs, env) {
   const reading = ['Read', 'Grep', 'Glob'].includes(tool);
   if (reading) {
     if (!env.QA_READ_ROOTS) return null;
-    const roots = env.QA_READ_ROOTS.split(':').filter(Boolean).map((r) => path.resolve(r));
+    const roots = env.QA_READ_ROOTS.split(':').filter(Boolean).map((r) => real(path.resolve(r)));
     if (!abs) return 'Dashboard sandbox: give Grep/Glob a path inside the theme clone or the run folder.';
     return roots.some((r) => inside(abs, r)) ? null : `Dashboard sandbox: reading is limited to ${roots.join(', ')}.`;
   }
   if (!env.QA_EDIT_ROOT) return null;
-  const root = path.resolve(env.QA_EDIT_ROOT);
+  const root = real(path.resolve(env.QA_EDIT_ROOT));
   if (!abs || !inside(abs, root)) return `Dashboard sandbox: edit only files inside ${root}.`;
   if (path.relative(root, abs).split(path.sep).includes('.git')) return 'Dashboard sandbox: never edit .git/ (hooks and config run code).';
   return null;
@@ -46,14 +56,16 @@ function sandbox(tool, abs, env) {
 
 export function check(tool, input, env = process.env) {
   const file = input?.file_path || input?.notebook_path || input?.path;
-  const abs0 = file ? path.resolve(file) : null;
+  const abs0 = file ? real(path.resolve(file)) : null; // a link must not lead out of an allowed folder
+  // Grep/Glob name files by pattern.
+  for (const p of [input?.glob, tool === 'Glob' && input?.pattern]) if (p && /(^|[/{,*])\.env(?!\.example)/.test(p)) return 'Rule 3: .env holds secrets; never search it from the agent.';
   const boxed = sandbox(tool, abs0, env);
   if (boxed) return boxed;
   if (!file) return null;
   const abs = abs0;
   const base = path.basename(abs);
 
-  if (/^\.env(\..+)?$/.test(base) && base !== '.env.example') return 'Rule 3: .env holds secrets; never read or write it from the agent.';
+  if ([base, path.basename(file)].some((b) => /^\.env(\..+)?$/.test(b) && b !== '.env.example')) return 'Rule 3: .env holds secrets; never read or write it from the agent.';
   if (['Read', 'Grep', 'Glob'].includes(tool)) return null;
 
   if (base === 'settings_data.json') return 'Fix policy: settings_data.json values are never changed by the agent.';
@@ -85,7 +97,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
   } catch {
-    process.exit(0);
+    // Unreadable hook input: refuse rather than let an unchecked file access through.
+    console.error('BLOCKED by QA agent policy: could not read the file request to check it.');
+    process.exit(2);
   }
   const why = check(input.tool_name, input.tool_input || {});
   if (why) {

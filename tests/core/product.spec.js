@@ -1,5 +1,5 @@
 // QA-CHECKLIST.md §4 Product. Critical path: add to cart.
-import { test, expect, gotoTemplate, firstVisible, snap, cartJson, clearCart, productJson, isCartPage, pollUntil } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, stopIfRefused, refusalCount, firstVisible, snap, cartJson, clearCart, productJson, isCartPage, pollUntil } from '../support/fixtures.js';
 
 /** Amounts shown in a price text, as digit strings: "$1,234.50 $25" → ["123450", "25"]. */
 const shownAmounts = (text) => (text.match(/\d+(?:[.,\s\u00a0\u202f']\d{3})*(?:[.,]\d{1,2})?/g) || []).map((n) => n.replace(/\D/g, '').replace(/^0+(?=\d)/, ''));
@@ -17,8 +17,7 @@ test('product: variant selection updates URL, price, availability', { tag: ['@fu
   const inputs = page.locator(qa.sel('variant_inputs'));
   const n = await inputs.count();
   if (n === 0) {
-    qa.record({ check: 'P-variant-picker', area: 'functional', severity: 'critical', category: 'needs-human', title: 'Multi-variant product has no visible variant picker', page: path, screenshot: await snap(page, qa, 'variant-picker') });
-    expect.soft(n).toBeGreaterThan(0);
+    qa.notFound('the option picker (the product has several options)', { check: 'P-variant-picker', severity: 'high', page: path, screenshot: await snap(page, qa, 'variant-picker') });
     return;
   }
   const startUrl = page.url();
@@ -81,13 +80,19 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
 
   const btn = await firstVisible(page, qa.sel('add_to_cart'), { timeout: 8000 });
   if (!btn) {
-    qa.record({ check: 'P-atc-missing', area: 'functional', severity: 'critical', category: 'needs-human', title: 'Add to cart button not found', page: path, screenshot: await snap(page, qa, 'atc-missing') });
-    expect(btn, 'Add to cart button').not.toBeNull();
+    qa.notFound('the Add to cart button', { check: 'P-atc-missing', severity: 'high', page: path, screenshot: await snap(page, qa, 'atc-missing') });
     return;
   }
   test.skip(await btn.isDisabled(), 'Product sold out; set pages.product_simple to an in-stock product');
 
   const addResp = page.waitForResponse((r) => /\/cart\/add(\.js)?/.test(r.url()) && r.request().method() === 'POST', { timeout: 15_000 }).catch(() => null);
+  const refusedBefore = refusalCount(page);
+  // What the page says it will add: the hidden variant id and the quantity box.
+  const wanted = await btn.evaluate((el) => {
+    const form = el.form || el.closest('form') || document.querySelector('form[action*="/cart/add"]');
+    const data = form ? new FormData(form) : null;
+    return { id: Number(data?.get('id')) || null, qty: Number(data?.get('quantity')) || 1 };
+  }).catch(() => ({ id: null, qty: 1 }));
   await btn.click();
   const resp = await addResp;
   // Wait for the cart to grow (up to 5 s) instead of a fixed sleep.
@@ -98,6 +103,7 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
 
   const ok = after > before;
   if (!ok) {
+    stopIfRefused(page, refusedBefore, 'Add to cart');
     qa.record({
       check: 'P-atc', area: 'functional', severity: 'critical', category: 'bug', title: 'Add to cart does not add the item',
       page: path, steps: ['Open product', 'Click Add to cart'], expected: `cart item_count > ${before}`, actual: `item_count ${after}; /cart/add status ${resp?.status() ?? 'no request'}`,
@@ -105,6 +111,13 @@ test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] },
     });
   }
   expect(after, 'cart count after add to cart').toBeGreaterThan(before);
+
+  // The right thing was added: same option, same quantity.
+  if (ok && wanted.id) {
+    const items = (await cartJson(page))?.items || [];
+    const line = items.find((i) => i.variant_id === wanted.id);
+    if (!line || line.quantity !== wanted.qty) qa.record({ check: 'P-atc-wrong-item', area: 'functional', severity: 'critical', category: 'bug', title: 'Add to cart adds another option or quantity than the one picked', page: path, steps: ['Open product', 'Click Add to cart', 'Open /cart.js'], expected: `variant ${wanted.id}, quantity ${wanted.qty}`, actual: items.map((i) => `variant ${i.variant_id}, quantity ${i.quantity}`).join('; ') || 'empty cart' });
+  }
 
   // UI feedback: drawer / notification / redirect / count bubble
   // Polled for up to 3 s: drawers and notifications open after the add response.

@@ -1,5 +1,6 @@
 // QA-CHECKLIST.md §15 SEO, §10 hreflang, §9 404 page.
-import { test, expect, gotoTemplate, snap } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, snap, storeFetch, brokenLinks, noteNotTested } from '../support/fixtures.js';
+import { REFUSED } from '../../scripts/lib/store-fetch.js';
 
 const TEMPLATES = ['home', 'collection', 'product', 'blog_article', 'page', 'list_collections'];
 
@@ -51,17 +52,16 @@ test('seo: titles, descriptions, canonical, robots meta, structured data', { tag
 
   // robots.txt + sitemap.xml
   for (const f of ['/robots.txt', '/sitemap.xml']) {
-    const r = await page.request.get(f);
-    if (r.status() !== 200) qa.record({ check: 'SEO-robots-sitemap', area: 'seo', severity: 'high', category: 'platform', title: `${f} returns ${r.status()}`, page: f });
+    const r = await storeFetch(page, f, { body: false });
+    if (r.refused) noteNotTested(`${f}: ${REFUSED}`);
+    else if (r.status !== 200) qa.record({ check: 'SEO-robots-sitemap', area: 'seo', severity: 'high', category: 'platform', title: `${f} returns ${r.status || 'no response'}`, page: f });
   }
 
   // Broken internal links (sample, throttled)
-  let checked = 0;
-  for (const href of [...internal].slice(0, 60)) {
-    const r = await page.request.get(href, { maxRedirects: 5 }).catch(() => null);
-    checked++;
-    if (!r || r.status() >= 400) qa.record({ check: 'SEO-broken-link', area: 'seo', severity: 'medium', category: 'content', title: `Internal link returns ${r?.status() ?? 'no response'}`, page: href, evidence: href });
-    await page.waitForTimeout(150);
+  const sample = [...internal].slice(0, 60);
+  const checked = sample.length;
+  for (const { href, status } of await brokenLinks(page, sample, 'Internal links', { pause: 150 })) {
+    qa.record({ check: 'SEO-broken-link', area: 'seo', severity: 'medium', category: 'content', title: `Internal link returns ${status}`, page: href, evidence: href });
   }
   // Nothing to check means the link sample is empty (no <main> links): a human must look.
   if (!checked) qa.record({ check: 'SEO-links-unchecked', area: 'seo', severity: 'low', category: 'needs-human', title: 'No internal links found in <main> to check for broken links', page: '/', evidence: `templates visited: ${TEMPLATES.filter((k) => qa.templates[k]).join(', ') || 'none'}` });

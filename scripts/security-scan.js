@@ -11,33 +11,35 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs, list, die } from './lib/args.js';
 import { SECRET_PATTERNS, mask } from './lib/redact.js';
 import { finding } from './lib/findings.js';
-import { themeFiles, isMinified, lineAt, scriptBlocks } from './lib/theme-files.js';
+import { themeFiles, isMinified, lineAt, scriptBlocks, activeCode } from './lib/theme-files.js';
 import { ROOT } from './lib/config.js';
 
 const GENERIC_SECRET = /\b(api[_-]?key|secret|password|private[_-]?key|access[_-]?token)\b["']?\s*[:=]\s*["']([A-Za-z0-9_\-]{12,})["']/i;
 
 // Values a merchant, customer or URL controls. Printed raw = XSS risk (check 3).
 const TAINTED_OUTPUT = [
-  { re: /\{\{-?\s*search\.terms\s*-?\}\}/g, sev: 'high', cat: 'bug', what: 'search.terms (URL-controlled)' },
-  { re: /\{\{-?\s*request\.path\s*-?\}\}/g, sev: 'high', cat: 'bug', what: 'request.path (URL-controlled)' },
-  { re: /\{\{-?\s*[\w.]*\.(?:query|search_params?)\b[^|}]*\}\}/g, sev: 'high', cat: 'bug', what: 'URL parameter' },
+  { re: /\{\{-?\s*search\.terms\s*(?:\|[^}]*)?\}\}/g, sev: 'high', cat: 'bug', what: 'search.terms (URL-controlled)' },
+  { re: /\{\{-?\s*request\.path\s*(?:\|[^}]*)?\}\}/g, sev: 'high', cat: 'bug', what: 'request.path (URL-controlled)' },
+  { re: /\{\{-?\s*[\w.]*\.(?:query|search_params?)\b[^}]*\}\}/g, sev: 'high', cat: 'bug', what: 'URL parameter' },
   // Customer-entered data: mostly shown back to the same customer (self-XSS), still must be escaped
-  { re: /\{\{-?\s*(?:[\w.]*properties\[[^\]]+\]|property\.(?:first|last))\s*-?\}\}/g, sev: 'medium', cat: 'needs-human', what: 'line item property' },
-  { re: /\{\{-?\s*cart\.note\s*-?\}\}/g, sev: 'medium', cat: 'needs-human', what: 'cart.note' },
-  { re: /\{\{-?\s*customer\.(?:note|first_name|last_name|name|email)\s*-?\}\}/g, sev: 'low', cat: 'needs-human', what: 'customer data' },
+  { re: /\{\{-?\s*(?:[\w.]*properties\[[^\]]+\]|property\.(?:first|last))\s*(?:\|[^}]*)?\}\}/g, sev: 'medium', cat: 'needs-human', what: 'line item property' },
+  { re: /\{\{-?\s*cart\.note\s*(?:\|[^}]*)?\}\}/g, sev: 'medium', cat: 'needs-human', what: 'cart.note' },
+  { re: /\{\{-?\s*customer\.(?:note|first_name|last_name|name|email)\s*(?:\|[^}]*)?\}\}/g, sev: 'low', cat: 'needs-human', what: 'customer data' },
   // Shopify-generated messages: low risk, escape for consistency
-  { re: /\{\{-?\s*form\.errors[^|}]*\}\}/g, sev: 'low', cat: 'needs-human', what: 'form.errors' },
+  { re: /\{\{-?\s*form\.errors[^}]*\}\}/g, sev: 'low', cat: 'needs-human', what: 'form.errors' },
 ];
+// Filters that make a value safe in HTML. "upcase" or "strip" do not.
+const SAFE_FILTER = /\|\s*(escape|escape_once|json|url_encode|url_escape|url_param_escape|handle|handleize|size|default_errors|money\w*|date|times|plus|minus)\b/;
 const ATTR_METAFIELD = /=\s*"[^"]*\{\{\s*[\w.]*metafields?[\w.[\]'"-]*\.value\s*\}\}[^"]*"/g;
 
 const SINKS = /(\.innerHTML\s*[+]?=|\.outerHTML\s*=|insertAdjacentHTML\s*\(|document\.write(ln)?\s*\(|\beval\s*\(|new\s+Function\s*\()/;
-const UNTRUSTED_SOURCES = /(location\.(search|hash|href)|URLSearchParams|document\.cookie|postMessage|event\.data|e\.data|document\.referrer|window\.name)/;
+const UNTRUSTED_SOURCES = /(location\.(search|hash|href)|URLSearchParams|document\.cookie|postMessage|\b(?:event|evt|e|msg)\.data\b|document\.referrer|window\.name)/;
 
 const VULN_LIBS = [
   { name: 'jQuery', re: /jQuery (?:JavaScript Library )?v?(\d+\.\d+\.\d+)|jquery[.-](\d+\.\d+\.\d+)/i, below: '3.5.0', cve: 'CVE-2020-11022/11023 (XSS)' },
-  { name: 'lodash', re: /lodash(?:\.js)? (?:v|<https:\/\/lodash\.com\/>\s*\*\s*)?(\d+\.\d+\.\d+)|VERSION\s*=\s*'(4\.\d+\.\d+)'/i, below: '4.17.21', cve: 'CVE-2021-23337 (command injection)' },
+  { name: 'lodash', re: /lodash(?:\.js)? (?:v|<https:\/\/lodash\.com\/>\s*\*\s*)?(\d+\.\d+\.\d+)|VERSION\s*=\s*'(4\.\d+\.\d+)'/i, below: '4.17.21', only: /lodash/i, cve: 'CVE-2021-23337 (command injection)' },
   { name: 'Swiper', re: /Swiper (\d+\.\d+\.\d+)/, below: '6.5.1', cve: 'CVE-2021-23370 (prototype pollution)' },
-  { name: 'Bootstrap', re: /Bootstrap v(\d+\.\d+\.\d+)/, below: '3.4.1', cve: 'CVE-2019-8331 (XSS)' },
+  { name: 'Bootstrap', re: /Bootstrap v(\d+\.\d+\.\d+)/, below: (v) => (/^4\./.test(v) ? '4.3.1' : '3.4.1'), cve: 'CVE-2019-8331 (XSS)' },
   { name: 'Moment.js', re: /moment(?:\.js)? ?(?:version ?:)? ?(\d+\.\d+\.\d+)|version\s*=\s*'(2\.\d+\.\d+)'[^]*?moment/i, below: '2.29.4', cve: 'CVE-2022-31129 (ReDoS)' },
   { name: 'Handlebars', re: /handlebars v(\d+\.\d+\.\d+)/i, below: '4.7.7', cve: 'CVE-2021-23369 (RCE)' },
 ];
@@ -101,7 +103,8 @@ export function scanTheme(root, { apps = [] } = {}) {
   const appFiles = {};
 
   for (const f of themeFiles(root)) {
-    const { rel, text, lines } = f;
+    const { rel, text, lines } = f; // comments count for secrets, not for the code checks
+    const code = rel.endsWith('.liquid') ? activeCode(text) : text;
     const isLiquid = rel.endsWith('.liquid');
     const isJs = /\.(m?js)$/.test(rel) || isLiquid;
 
@@ -119,8 +122,9 @@ export function scanTheme(root, { apps = [] } = {}) {
       for (const t of TAINTED_OUTPUT) {
         t.re.lastIndex = 0;
         let m;
-        while ((m = t.re.exec(text))) {
-          add({ check: 'B3-unescaped-output', severity: t.sev, category: t.cat, title: `Unescaped ${t.what} in HTML`, file: rel, line: lineAt(text, m.index), evidence: m[0], fix: `Add | escape: ${m[0].replace(/\s*\}\}$/, ' | escape }}')}`, safe_fix: true });
+        while ((m = t.re.exec(code))) {
+          if (SAFE_FILTER.test(m[0])) continue;
+          add({ check: 'B3-unescaped-output', severity: t.sev, category: t.cat, title: `Unescaped ${t.what} in HTML`, file: rel, line: lineAt(text, m.index), evidence: m[0], fix: `Add | escape: ${m[0].replace(/\s*-?\}\}$/, ' | escape }}')}`, safe_fix: true });
         }
       }
       ATTR_METAFIELD.lastIndex = 0;
@@ -131,9 +135,9 @@ export function scanTheme(root, { apps = [] } = {}) {
       }
 
       // Check 4: Liquid inside <script> without | json
-      for (const b of scriptBlocks(text)) {
+      for (const b of scriptBlocks(code)) {
         if (/type\s*=\s*["']?(text\/template|text\/x-template)/i.test(b.attrs)) continue;
-        const re = /\{\{\s*([^}]*?)\s*\}\}/g;
+        const re = /\{\{-?\s*([^}]*?)\s*-?\}\}/g;
         let m;
         while ((m = re.exec(b.body))) {
           const expr = m[1];
@@ -187,7 +191,7 @@ export function scanTheme(root, { apps = [] } = {}) {
         }
         // Check 12/15: debug output
         if (/console\.(log|debug|table)\s*\(/.test(l) && !/^\s*\/\//.test(l)) {
-          const pii = /customer|email|phone|address|order/i.test(l);
+          const pii = /customer|email|phone|address|(?<!b)order/i.test(l);
           add({ check: pii ? 'B12-personal-data' : 'B15-debug-code', severity: pii ? 'high' : 'low', category: 'bug', title: pii ? 'console output of customer data' : 'console.log left in theme code', file: rel, line: i + 1, evidence: maskLong(l.trim().slice(0, 200)), fix: 'Remove the console call.', safe_fix: true });
         }
         if (/[?&]debug=|\bdebugger;/.test(l)) {
@@ -199,7 +203,7 @@ export function scanTheme(root, { apps = [] } = {}) {
     // Check 10: mixed content
     lines.forEach((l, i) => {
       const m = l.match(/(src|href|url\()\s*=?\s*["']?(http:\/\/[^"')\s]+)/i);
-      if (m && !/w3\.org|schema\.org|xmlns|localhost|example\.com/.test(m[2])) {
+      if (m && !(/^href/i.test(m[1]) && /<a\b[^>]*$/i.test(lines.slice(Math.max(0, i - 5), i).join('\n') + '\n' + l.slice(0, m.index))) && !/w3\.org|schema\.org|xmlns|localhost|example\.com/.test(m[2])) {
         add({ check: 'B10-mixed-content', severity: 'medium', category: 'bug', title: 'Asset loaded over http://', file: rel, line: i + 1, evidence: m[2].slice(0, 150), fix: 'Use https:// (or a protocol-relative Shopify CDN URL).', safe_fix: true });
       }
     });
@@ -219,10 +223,11 @@ export function scanTheme(root, { apps = [] } = {}) {
     if (/\.js$/.test(rel)) {
       const head = text.slice(0, 4000) + '\n' + text.slice(0, 200000);
       for (const lib of VULN_LIBS) {
-        const m = head.match(lib.re);
+        const m = (!lib.only || lib.only.test(head)) && head.match(lib.re);
         const ver = m && (m[1] || m[2]);
-        if (ver && cmpVer(ver, lib.below) < 0) {
-          add({ check: 'B16-vulnerable-lib', severity: 'medium', category: 'bug', title: `${lib.name} ${ver} has known vulnerabilities`, file: rel, line: 1, evidence: `${lib.name} ${ver} < ${lib.below}: ${lib.cve}`, fix: `Upgrade ${lib.name} to ≥ ${lib.below} or remove it (no new libraries without approval).` });
+        const below = ver && (typeof lib.below === 'function' ? lib.below(ver) : lib.below);
+        if (ver && cmpVer(ver, below) < 0) {
+          add({ check: 'B16-vulnerable-lib', severity: 'medium', category: 'bug', title: `${lib.name} ${ver} has known vulnerabilities`, file: rel, line: 1, evidence: `${lib.name} ${ver} < ${below}: ${lib.cve}`, fix: `Upgrade ${lib.name} to ≥ ${below} or remove it (no new libraries without approval).` });
         }
       }
     }

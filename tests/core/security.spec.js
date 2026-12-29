@@ -1,7 +1,8 @@
 // SECURITY.md part B runtime checks: 6 (search XSS), 8 (third-party script domains),
 // 10 (mixed content), 12 (customer data in globals), 13 (consent).
 // Only harmless alert(1)-style payloads, only on the preview theme.
-import { test, expect, snap, isThirdParty, clearCookiesKeepAuth } from '../support/fixtures.js';
+import { test, expect, snap, isThirdParty, clearCookiesKeepAuth, gotoStore, storeFetch, noteNotTested } from '../support/fixtures.js';
+import { REFUSED } from '../../scripts/lib/store-fetch.js';
 
 const PAYLOADS = ['"><img src=x onerror=alert(1)>', '<script>alert(1)</script>', "'-alert(1)-'"];
 
@@ -12,14 +13,14 @@ test('security: search XSS payloads render as text (B6)', { tag: ['@security'] }
   let predictiveFound = false;
   for (const p of PAYLOADS) {
     const path = `/search?q=${encodeURIComponent(p)}`;
-    await page.goto(qa.url(path));
+    await gotoStore(page, qa.url(path));
     await page.waitForTimeout(1500);
     // Also exercise predictive search rendering: the section HTML is injected with innerHTML,
     // so a markup payload that comes back unescaped is executable (on the preview theme).
     const suggestPath = `/search/suggest?q=${encodeURIComponent(p)}&section_id=predictive-search`;
-    const sr = await page.request.get(qa.url(suggestPath)).catch(() => null);
-    const sType = sr?.headers()['content-type'] || '';
-    const sBody = sr && /html/i.test(sType) ? await sr.text().catch(() => '') : '';
+    const sr = await storeFetch(page, qa.url(suggestPath));
+    if (sr.refused) noteNotTested(`Search suggestions, script injection check: ${REFUSED}`);
+    const sBody = !sr.refused && /html/i.test(sr.type) ? sr.text : '';
     if (!predictiveFound && p.includes('<') && sBody.includes(p)) {
       predictiveFound = true;
       qa.record({
@@ -48,7 +49,7 @@ test('security: third-party scripts, mixed content, customer data (B8, B10, B12)
     const p = qa.templates[key];
     if (!p) continue;
     monitor.requests.length = 0;
-    await page.goto(qa.url(p));
+    await gotoStore(page, qa.url(p));
     await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
     for (const r of monitor.requests) {
       if (r.url.startsWith('http://')) qa.record({ check: 'B10-mixed-content', area: 'security', severity: 'medium', category: 'needs-human', title: 'Request over http:// (mixed content)', page: p, evidence: r.url.slice(0, 200) });
@@ -78,7 +79,7 @@ test('security: tracking waits for consent (B13)', { tag: ['@security'] }, async
   const TRACKERS = /(google-analytics\.com\/(g\/)?collect|googletagmanager\.com\/gtag|connect\.facebook\.net|facebook\.com\/tr|analytics\.tiktok\.com|ct\.pinterest\.com|snap\.licdn\.com|bat\.bing\.com|static\.hotjar\.com|clarity\.ms)/;
   // First visit = no consent cookie; keep the storefront password session.
   await clearCookiesKeepAuth(page.context());
-  await page.goto(qa.url('/'));
+  await gotoStore(page, qa.url('/'));
   await page.waitForTimeout(5000);
   const banner = await page.locator(qa.sel('consent_banner')).first().isVisible().catch(() => false);
   const fired = monitor.requests.filter((r) => TRACKERS.test(r.url)).map((r) => new URL(r.url).hostname);

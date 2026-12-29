@@ -20,6 +20,8 @@ import { ROOT, SCOPES, listStores } from '../lib/config.js';
 import { Session } from './session.js';
 import { health, recentProjects, readHistory, audit, readName, saveName } from './ops.js';
 import { redact } from '../lib/redact.js';
+import { reapOrphans, killTree } from '../lib/procs.js';
+import { STATE_DIR } from '../lib/state.js';
 
 const args = parseArgs();
 const PORT = Number(args.port || process.env.QA_DASHBOARD_PORT || 4317);
@@ -37,6 +39,7 @@ const userName = () => readName() || SYSTEM_USER;
 // Sent with every POST. Only this page can read it (/api/me has no CORS headers); a new one each start.
 const CSRF = crypto.randomBytes(24).toString('hex');
 const ACTIVE = ['running', 'fixing', 'awaiting_approval'];
+const RESTORE_WITHIN = 24 * 3600_000; // after a restart, show the last run if it changed within a day
 const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -46,6 +49,13 @@ const SECURITY_HEADERS = {
 
 let session = null;
 let starting = false; // a Start request is between its 409 check and creating the Session
+
+/** Make `s` the dashboard's session (new, or loaded from disk after a restart). */
+function adopt(s) {
+  session = s;
+  session.on('change', broadcast);
+  broadcast();
+}
 const clients = new Set(); // open live-update streams
 const MAX_STREAMS = 16;
 
@@ -127,7 +137,12 @@ async function handle(req, res) {
       return;
     }
     if (url.pathname === '/api/health') return send(res, 200, await health({ figma: url.searchParams.get('figma') === '1' }));
-    if (url.pathname === '/api/recent') return send(res, 200, { projects: recentProjects(), history: readHistory().slice(0, 30) });
+    if (url.pathname === '/api/recent') {
+      // Unfinished runs whose saved state is still there can continue instead of starting over.
+      const canGo = (h) => ['error', 'stopped', 'interrupted', 'running', 'fixing'].includes(h.status) && h.id !== session?.id && fs.existsSync(path.join(STATE_DIR, 'sessions', String(h.id).replace(/[^\w-]/g, ''), 'resume.json'));
+      const mark = (h) => ({ ...h, resumable: canGo(h) });
+      return send(res, 200, { projects: recentProjects().map(mark), history: readHistory().slice(0, 30).map(mark) });
+    }
     if (url.pathname.startsWith('/files/')) {
       const abs = path.resolve(ROOT, decodeURIComponent(url.pathname.slice('/files/'.length)));
       if (!SERVE_ROOTS.some((r) => abs.startsWith(r)) || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) return send(res, 404, { error: 'not found' });
@@ -176,9 +191,23 @@ async function handle(req, res) {
       triage: body.triage !== false,
       designs: String(body.designs || '').slice(0, 5000),
     });
-    session.on('change', broadcast);
+    adopt(session);
     session.start();
     audit(who, 'run-start', `${body.repo} · ${body.store}`);
+    return send(res, 200, { ok: true, id: session.id });
+  }
+  if (url.pathname === '/api/resume') {
+    // Continue a run where it stopped: the current one, or an unfinished one from the history.
+    const id = String(body.id || session?.id || '');
+    if (starting || (session && ACTIVE.includes(session.status) && session.id !== id)) return send(res, 409, { error: 'A QA run is in progress. Wait for it or stop it first.' });
+    if (!session || session.id !== id) {
+      const s = Session.load(id);
+      if (!s) throw new UserError('That run cannot be found any more. Start a new checkup.');
+      if (session) await session.stop().catch(() => {});
+      adopt(s);
+    }
+    session.resume('user');
+    audit(who, 'run-resume', session.id);
     return send(res, 200, { ok: true, id: session.id });
   }
   if (!session) return send(res, 409, { error: 'No QA run' });
@@ -231,20 +260,71 @@ const server = http.createServer(handler);
 
 server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use: the dashboard is probably already running. Open ${SCHEME}://localhost:${PORT}/` : e.message);
-  process.exit(1);
+  process.exit(3); // bin/qa does not restart on 3: starting again would fail the same way
 });
 
 server.listen(PORT, BIND, () => {
   const local = `${SCHEME}://localhost:${PORT}/`;
   console.log(`\nNarad (Shopify QA dashboard) is running. Teeno lok ki khabar.\n\n  Open: ${local}  (this PC only)`);
-  console.log('\nKeep this window open. Ctrl+C stops the dashboard and any running QA.\n');
+  console.log('\nKeep this window open. Ctrl+C pauses the dashboard: a running QA continues from the same step when Narad starts again.\n');
   if (args.open) spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [local], { stdio: 'ignore', detached: true }).unref();
+  restoreLast();
 });
 
-async function shutdown() {
-  console.log('\nStopping…');
-  if (session) await session.stop().catch(() => {});
+/**
+ * After a restart (crash, out of memory, closed window, reboot): end processes the last
+ * dashboard left behind, show its last run, and continue an interrupted run by itself.
+ */
+function restoreLast() {
+  reapOrphans((m) => console.log(m));
+  let s = null;
+  try {
+    s = Session.latest();
+  } catch (e) {
+    console.error(`[dashboard] could not read the last run: ${redact(String(e.message))}`);
+  }
+  if (!s) return;
+  const recent = Date.now() - Date.parse(s.savedAt || 0) < RESTORE_WITHIN;
+  if (!recent && s.status !== 'interrupted') return;
+  adopt(s);
+  if (s.status === 'interrupted') {
+    if (s.autoResumeOk() && s.canResume()) {
+      console.log(`Continuing the interrupted run ${s.id} from "${s.resumePoint().label}".`);
+      // A moment for open browser tabs to reconnect first, so they see it continue.
+      setTimeout(() => {
+        try {
+          if (session === s && s.status === 'interrupted') s.resume('auto');
+        } catch (e) {
+          console.error(`[dashboard] could not continue ${s.id}: ${redact(String(e.message))}`);
+        }
+      }, 3000);
+    } else console.log(`Run ${s.id} was interrupted. Open the dashboard to continue it.`);
+  }
+}
+
+let closing = false;
+async function shutdown(sig) {
+  if (closing) return;
+  closing = true;
+  console.log(`\nPausing (${sig})…`);
+  // Pause, not stop: the run stays resumable and continues when the dashboard starts again.
+  if (session) await session.pause().catch(() => {});
   process.exit(0);
 }
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGHUP', () => shutdown('SIGHUP')); // the terminal window was closed
+
+// A bug must not take the dashboard down with a run's progress: save it first.
+process.on('unhandledRejection', (e) => console.error(`[dashboard] unhandled: ${redact(String(e?.stack || e)).slice(0, 2000)}`));
+process.on('uncaughtException', (e) => {
+  console.error(`[dashboard] crashed: ${redact(String(e?.stack || e)).slice(0, 2000)}`);
+  try {
+    session?.saveNow();
+    for (const c of session?.children || []) killTree(c);
+    if (session?.dev?.child) killTree(session.dev.child);
+  } catch {
+    /* nothing more to save; leftovers are ended on the next start */
+  }
+  process.exit(1); // bin/qa starts the dashboard again, and the run continues
+});

@@ -28,11 +28,14 @@ const ALLOWED_WRITES = [
   new RegExp(`^${LOCALE}\\/cart(\\/[\\w.-]*)?$`, 'i'), // /cart (checkout button form), /cart/add(.js), change, update, clear
   new RegExp(`^${LOCALE}\\/search(\\/[\\w.-]*)?$`, 'i'), // /search, /search/suggest(.json)
   /^\/password\/?$/i,
+  // Cloudflare's browser check (Shopify's bot protection). It is not a store endpoint and creates no
+  // record; with it blocked, the store answers every page with 429.
+  /^\/cdn-cgi\/challenge-platform\//,
 ];
 // Storefront API endpoint: queries are reads (allowed), mutations are writes.
 const STOREFRONT_API = /^\/api\/([\w-]+\/)?graphql(\.json)?$/i;
 
-function hostOf(url) {
+export function hostOf(url) {
   try {
     return new URL(url).hostname;
   } catch {
@@ -40,16 +43,26 @@ function hostOf(url) {
   }
 }
 
-/** Hostnames that serve this store (the safety allowlist applies to them). */
-export function storeHosts(cfg, baseUrl) {
-  return new Set([cfg.domain, cfg.public_domain, hostOf(baseUrl || '')].filter(Boolean));
+/** True for any method that can change something. */
+export const isWrite = (method) => !READ_METHODS.has(String(method || 'GET').toUpperCase());
+
+/**
+ * Hostnames that serve this store (the safety allowlist applies to them).
+ * `found` = hosts the storefront redirected to at login: most configs do not name the public domain.
+ * Each host also counts with and without "www.".
+ */
+export function storeHosts(cfg, baseUrl, found = []) {
+  const hosts = [cfg.domain, cfg.public_domain, hostOf(baseUrl || ''), ...found].filter(Boolean);
+  return new Set(hosts.flatMap((h) => [h, h.startsWith('www.') ? h.slice(4) : `www.${h}`]));
 }
 
 /**
  * Decide what to do with one request.
+ * pageHost = host of the page that sends it. A page writing to its own host is writing to the
+ * store, even when that host was not known at login (market or script redirect).
  * @returns {{action: 'continue'|'beacon'|'block', why?: string}}
  */
-export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts }) {
+export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts, pageHost = '' }) {
   method = String(method || 'GET').toUpperCase();
   // Analytics beacons: always aborted so QA traffic never reaches client analytics.
   if (cfg.tracking_beacons !== 'allow' && isBeacon(url)) return { action: 'beacon' };
@@ -57,7 +70,7 @@ export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts }
   // Beacons the store config allows (tracking_beacons: allow) keep working.
   if (isBeacon(url)) return { action: 'continue' };
 
-  const write = !READ_METHODS.has(method);
+  const write = isWrite(method);
   const hit = DANGEROUS.find((d) => (d.method === 'ANY' || d.method === method || (d.method === 'WRITE' && write)) && d.re.test(url));
   if (hit) return { action: 'block', why: hit.why };
   if (!write) return { action: 'continue' };
@@ -69,13 +82,14 @@ export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts }
     return { action: 'block', why: 'unparseable URL on a write request' };
   }
   const h = u.hostname;
+  const ownHost = hosts.has(h) || h.endsWith('.myshopify.com') || (!!pageHost && h === pageHost);
   // Storefront API: block mutations (customerCreate, checkout*, cart* via API ...), allow queries.
-  if (STOREFRONT_API.test(u.pathname) && (hosts.has(h) || h.endsWith('.myshopify.com'))) {
+  if (STOREFRONT_API.test(u.pathname) && ownHost) {
     return /\bmutation\b/.test(String(postData || '')) ? { action: 'block', why: 'Storefront API mutation' } : { action: 'continue' };
   }
   // Store's own domain: allowlist only. Anything else (forms, app proxies, localization,
   // customer account, unknown endpoints) is aborted.
-  if (hosts.has(h) || h.endsWith('.myshopify.com')) {
+  if (ownHost) {
     if (ALLOWED_WRITES.some((re) => re.test(u.pathname))) return { action: 'continue' };
     return { action: 'block', why: 'write request to the store outside the QA allowlist (cart, search, password)' };
   }

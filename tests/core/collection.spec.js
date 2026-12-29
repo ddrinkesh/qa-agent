@@ -1,5 +1,5 @@
 // QA-CHECKLIST.md §3 Collection.
-import { test, expect, gotoTemplate, firstVisible, snap } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, firstVisible, snap, gotoStore } from '../support/fixtures.js';
 
 const handlesOnPage = (page) =>
   page.$$eval('main a[href*="/products/"]', (as) => [...new Set(as.map((a) => (a.getAttribute('href').match(/\/products\/([^/?#]+)/) || [])[1]).filter(Boolean))]);
@@ -34,7 +34,7 @@ test('collection: cards, sort, filters, pagination', { tag: ['@functional'] }, a
       const ok = page.url().includes(`sort_by=${target}`);
       expect.soft(ok, 'sort updates URL').toBe(true);
       if (!ok) qa.record({ check: 'C-sort', area: 'functional', severity: 'high', category: 'bug', title: 'Sort does not update URL / results', page: path, expected: `sort_by=${target} in URL`, actual: page.url() });
-      await page.goto(qa.url(path));
+      await gotoStore(page, qa.url(path));
     }
   }
 
@@ -56,7 +56,7 @@ test('collection: cards, sort, filters, pagination', { tag: ['@functional'] }, a
           qa.record({ check: 'C-filter-empty-state', area: 'ux', severity: 'medium', category: 'bug', title: 'Filter returns no products without a clear empty state', page: path });
         }
       }
-      await page.goto(qa.url(path));
+      await gotoStore(page, qa.url(path));
     }
   }
 
@@ -65,7 +65,7 @@ test('collection: cards, sort, filters, pagination', { tag: ['@functional'] }, a
   if (await next.count()) {
     const href = await next.getAttribute('href');
     if (href) {
-      await page.goto(qa.url(href));
+      await gotoStore(page, qa.url(href));
       const p2 = await handlesOnPage(page);
       const dup = p2.filter((h) => handles.includes(h));
       if (dup.length > 2) qa.record({ check: 'C-pagination-dupes', area: 'functional', severity: 'medium', category: 'bug', title: `Page 2 repeats ${dup.length} products from page 1`, page: path, evidence: dup.slice(0, 5).join(', ') });
@@ -77,9 +77,10 @@ test('collection: empty filter / no results state', { tag: ['@ux'] }, async ({ p
   test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const p = qa.templates.collection;
   test.skip(!p, 'no collection');
-  await page.goto(qa.url(`${p}${p.includes('?') ? '&' : '?'}filter.v.price.gte=99999999`));
+  await gotoStore(page, qa.url(`${p}${p.includes('?') ? '&' : '?'}filter.v.price.gte=99999999`));
   const txt = await page.locator('main').innerText().catch(() => '');
-  if (!/no products|no results|not found|0 (products|results)|try|clear|remove/i.test(txt)) {
+  // Products still listed: the filter is not set up in this store, so there is no empty state to judge.
+  if (!(await handlesOnPage(page)).length && !/no products|no results|not found|0 (products|results)|try|clear|remove/i.test(txt)) {
     qa.record({ check: 'C-no-results-state', area: 'ux', severity: 'low', category: 'needs-human', title: 'No clear "no results" message for impossible filter', page: p, screenshot: await snap(page, qa, 'no-results') });
   }
 });

@@ -32,6 +32,104 @@ const n = (f, one, many) => {
   return c > 1 ? many.replace('{n}', c) : one;
 };
 
+// Checks found in the browser: check id -> [title, impact]. Tried before the patterns below.
+const HANDS = 'I could not find it by myself. It may be there under an unusual name, so please look by hand.';
+const EXACT = {
+  // Shopper walk
+  'J-home': ['The home page doesn’t open', 'Shoppers can’t enter the store.'],
+  'J-menu-nav': ['The menu doesn’t lead to a collection', 'Shoppers can’t browse the products from the menu.'],
+  'J-card-open': ['A product can’t be opened from the collection', 'Shoppers click a product and don’t get to its page.'],
+  'J-gallery': ['The next product photo doesn’t show', 'Shoppers can’t look at all the photos.'],
+  'J-variant': ['Picking a size or colour breaks the product page', 'Shoppers can’t choose the option they want.'],
+  'J-add-to-cart': ['Add to cart doesn’t work', 'Shoppers can’t buy. This directly loses sales.'],
+  'J-cart-open': ['The cart doesn’t open', 'Shoppers can’t see what they picked or go on to pay.'],
+  'J-cart-qty': ['The quantity in the cart can’t be changed', 'Shoppers who want more than one can’t order it.'],
+  'J-checkout': ['The Check out button doesn’t reach checkout', 'Shoppers can’t pay. This directly loses sales.'],
+  'J-search-open': ['Search can’t be used', 'Shoppers who know what they want can’t look for it.'],
+  'J-search-submit': ['Pressing Enter in search shows no results page', 'Shoppers can’t see the search results.'],
+  'J-search-result': ['Search shows no product to open', 'Shoppers think the store doesn’t sell it.'],
+  'J-covered': ['Something sits on top of a button', 'Shoppers tap the button and something else happens, or nothing.'],
+  'J-step': ['A step of the shopping trip failed', 'Shoppers may get stuck here.'],
+  // What the eye sees
+  'G-horizontal-scroll': ['The page slides sideways', 'Content is wider than the screen, so the page wobbles on phones.'],
+  'L-text-overlap': ['Text sits on top of other text', 'Shoppers can’t read it.'],
+  'L-text-clipped': ['Some text is cut off', 'Shoppers can’t read the whole text.'],
+  'L-cut-off-screen': ['Something is cut off at the edge of the screen', 'Shoppers can’t see or reach all of it.'],
+  'L-image-stretched': ['An image is stretched out of shape', 'Pictures look wrong and less trustworthy.'],
+  'L-covered-control': ['A button is hidden under something', 'Shoppers can’t tap it.'],
+  'L-sticky-cover': ['Fixed bars hide much of the phone screen', 'Shoppers see little of the page while scrolling.'],
+  'G-broken-image': ['A picture doesn’t load', 'Shoppers see an empty or broken picture.'],
+  // Every page
+  'G-http-status': ['A page doesn’t open', 'Shoppers get an error instead of the page.'],
+  'G-liquid-error': ['An error message shows on the page', 'Shoppers see technical text that belongs in the code.'],
+  'G-translation-missing': ['“Translation missing” shows on the page', 'Shoppers see a technical note instead of real text.'],
+  'G-placeholder-text': ['Sample text is still on the page', 'The store looks unfinished.'],
+  'G-js-exception': ['Something on the page crashes in the background', 'A feature of the page may not work.'],
+  'G-failed-request': ['Part of the page failed to load', 'A picture, style or feature may be missing.'],
+  'G-mobile-menu': ['The phone menu doesn’t open', 'Shoppers on phones can’t browse the store.'],
+  'G-menu-escape': ['The phone menu doesn’t close with the Esc key', 'Keyboard users can get stuck in the menu.'],
+  'G-favicon': ['The browser tab has no store icon', 'The tab is harder to find again.'],
+  'G-newsletter-validation': ['The newsletter form accepts a wrong email', 'Sign-ups with typing mistakes are lost.'],
+  'G-input-type': ['Phones show the wrong keyboard for the email box', 'Typing an email takes longer.'],
+  'H-hero-lazy': ['The top picture loads too late', 'The first thing shoppers see appears slowly.'],
+  'H-video-sound': ['A video starts with sound', 'Unexpected sound makes people close the page.'],
+  'H-slider-names': ['Slider buttons have no name', 'Screen readers announce just “button”.'],
+  'H-slider-keyboard': ['A slider can’t be used with the keyboard', 'Keyboard users can’t see the other slides.'],
+  'H-featured-link': ['A link on the home page doesn’t work', 'Shoppers who click it get an error.'],
+  // Collection
+  'C-card-price': ['Some products show no price', 'Shoppers must open each product to see what it costs.'],
+  'C-card-image': ['Some products have no picture', 'Products without a picture sell less.'],
+  'C-sort': ['Sorting the products doesn’t work', 'Shoppers can’t sort by price or newest.'],
+  'C-filter': ['A product filter does nothing', 'Shoppers can’t narrow down a long list.'],
+  'C-filter-empty-state': ['A filter gives an empty page without an explanation', 'Shoppers think the store is broken.'],
+  'C-no-results-state': ['An empty collection has no message', 'Shoppers think the store is broken.'],
+  'C-pagination-dupes': ['Page 2 repeats products from page 1', 'Shoppers see the same products again and miss others.'],
+  // Product
+  'P-variant-url': ['Picking an option isn’t saved in the link', 'A shared or reloaded link shows another option.'],
+  'P-soldout-enabled': ['A sold-out option can still be added', 'Shoppers get an error after pressing Add to cart.'],
+  'P-available-disabled': ['An option in stock can’t be bought', 'Shoppers can’t buy a product you have. This loses sales.'],
+  'P-variant-price': ['The price may not match the picked option', 'Shoppers may see a wrong price.'],
+  'P-atc-wrong-item': ['Add to cart adds the wrong option or amount', 'Shoppers order something they didn’t pick.'],
+  'P-atc-feedback': ['Nothing shows after Add to cart', 'Shoppers don’t know if it worked and may give up.'],
+  'P-cart-count': ['The number on the cart icon is wrong', 'Shoppers don’t trust what is in the cart.'],
+  'P-qty-label': ['The quantity box has no label', 'People using screen readers don’t know what it is for.'],
+  'P-qty-type': ['Phones show the wrong keyboard for the quantity', 'Typing a number takes longer.'],
+  'P-jsonld-invalid': ['Product information for Google is broken', 'Google may not show price and stock.'],
+  'P-jsonld-missing': ['Product information for Google is missing', 'Google may not show price and stock.'],
+  'P-jsonld-fields': ['Product information for Google is incomplete', 'Google may not show price and stock.'],
+  'P-media-alt': ['Product photos have no description', 'Blind shoppers can’t tell what the photo shows.'],
+  // Cart and checkout
+  'K-item-missing': ['The cart doesn’t show the added product', 'Shoppers think nothing was added.'],
+  'K-qty-change': ['The quantity in the cart can’t be changed', 'Shoppers who want more than one can’t order it.'],
+  'K-subtotal': ['The cart total doesn’t update', 'Shoppers see a wrong amount.'],
+  'K-remove': ['A product can’t be removed from the cart', 'Shoppers get stuck with something they don’t want.'],
+  'K-empty-state': ['The empty cart has no link back to the shop', 'Shoppers reach a dead end.'],
+  'K-drawer': ['Clicking the cart icon shows nothing', 'Shoppers can’t see what they picked.'],
+  'K-drawer-items': ['The cart panel opens empty', 'Shoppers think nothing was added.'],
+  'K-drawer-escape': ['The cart panel doesn’t close with the Esc key', 'Keyboard users can get stuck in it.'],
+  'K-checkout-reach': ['The Check out button doesn’t reach checkout', 'Shoppers can’t pay. This directly loses sales.'],
+  'X-bogus-success': ['A test payment didn’t finish', 'Check checkout before launch.'],
+  'X-bogus-failure': ['A failed test payment shows no message', 'Shoppers don’t learn why the payment failed.'],
+  // Search and first impression
+  'S-predictive': ['Search shows no suggestions while typing', 'Shoppers must finish typing to see products.'],
+  'S-results': ['Search doesn’t find a product that exists', 'Shoppers think the store doesn’t sell it.'],
+  'S-no-results': ['A search without results has no helpful message', 'Shoppers don’t know what to do next.'],
+  'U-intrusive-popup': ['A pop-up covers the phone screen at once', 'Shoppers must close it before they see the store.'],
+  'U-atc-fold': ['Add to cart is far down on phones', 'Shoppers must scroll to find the button.'],
+  'U-duplicate-pageview': ['Visits are counted twice', 'Visitor numbers and ad results are wrong.'],
+  // Accessibility
+  'A-h1-count': ['The page doesn’t have one clear main heading', 'Screen readers and Google can’t tell what the page is about.'],
+  'A-lang': ['The page doesn’t say which language it is in', 'Screen readers may read it with the wrong voice.'],
+  'A-focus-visible': ['Keyboard users can’t see where they are', 'Nothing shows which button or link is selected.'],
+  'A-focus-lost': ['Keyboard users lose their place', 'The selection jumps back to the start of the page.'],
+};
+// Controls Narad could not find: a question for a person, not a bug of the store.
+const NOT_FOUND = {
+  'G-logo': 'the logo link', 'G-mobile-menu': 'the phone menu button', 'S-input': 'the search box', 'P-atc-missing': 'the Add to cart button', 'P-variant-picker': 'the size or colour choice',
+  'K-checkout-btn': 'the Check out button', 'K-qty-input': 'the quantity box in the cart', 'K-remove-missing': 'the remove button in the cart', 'G-localization': 'the country or language chooser',
+  'J-menu-nav': 'the menu', 'J-search-open': 'the search', 'J-add-to-cart': 'the Add to cart button', 'J-cart-open': 'the cart icon', 'J-cart-qty': 'the quantity box in the cart', 'J-checkout': 'the Check out button',
+};
+
 // [match on check, (finding) => [title, impact]]
 const RULES = [
   [/^axe-color-contrast|contrast/, () => ['Some text is hard to read', 'Light text on a light background (or dark on dark) is hard to read, especially on phones outdoors.']],
@@ -47,9 +145,6 @@ const RULES = [
   [/icon-button/, (f) => [n(f, 'An icon button has no name', 'Icon buttons have no name ({n} places)'), 'Screen readers announce just “button”, so shoppers don’t know what it does.']],
   [/^C-empty/, () => ['A collection shows no products', 'Shoppers land on an empty page and may leave the store.']],
   [/footer-link|broken-link/, () => ['A link doesn’t work', 'Shoppers who click it get an error instead of the page.']],
-  [/^G-logo/, () => ['The logo is missing or doesn’t link home', 'Shoppers expect to click the logo to go back to the home page.']],
-  [/mobile-menu/, () => ['The phone menu button wasn’t found', 'On phones, shoppers may not be able to open the menu.']],
-  [/^S-input/, () => ['There’s no search box in the header', 'Shoppers who want to search can’t find where to type.']],
   [/console-error/, () => ['The page shows a technical error in the background', 'Something on the page failed to load. It may break a feature.']],
   [/add-to-cart|atc|cart-add/i, () => ['Adding to cart doesn’t work properly', 'Shoppers can’t buy. This directly loses sales.']],
   [/test-failed/, (f) => [`A check kept failing: ${simplify(f.title).replace(/^Test failed twice:\s*/, '')}`, 'This part of the store didn’t behave as expected twice in a row.']],
@@ -106,6 +201,8 @@ function pageName(f) {
 
 export function plain(f) {
   const key = `${f.check || ''}`;
+  if (NOT_FOUND[key] && (f.certainty === 'not-found' || !EXACT[key])) return { title: `I couldn’t find ${NOT_FOUND[key]}`, impact: HANDS };
+  if (EXACT[key]) return { title: EXACT[key][0], impact: EXACT[key][1] };
   for (const [re, fn] of RULES) {
     if (re.test(key)) {
       const [title, impact] = fn(f);

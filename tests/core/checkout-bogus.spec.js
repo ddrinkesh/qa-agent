@@ -1,7 +1,7 @@
 // QA-CHECKLIST.md §6 full checkout. DEV STORES ONLY with the Bogus Gateway.
 // Runs only when the store config has dev_store: true AND checkout_mode: full_bogus
 // (config validation refuses full_bogus without dev_store). CLAUDE.md hard rule 2.
-import { test, expect, firstVisible, snap, clearCart, productJson, pollUntil } from '../support/fixtures.js';
+import { test, expect, storeFetch, stopNotTested, firstVisible, snap, clearCart, productJson, pollUntil } from '../support/fixtures.js';
 
 const ADDRESS = { email: 'qa-bot@example.com', firstName: 'QA', lastName: 'Test', address1: '150 Elgin St', city: 'Ottawa', postalCode: 'K2P 1L4', phone: '' };
 
@@ -30,7 +30,8 @@ for (const card of [
     const prod = await productJson(page, p);
     const v = prod?.variants.find((x) => x.available);
     test.skip(!v, 'No available variant');
-    await page.request.post('/cart/add.js', { data: { items: [{ id: v.id, quantity: 1 }] } });
+    const add = await storeFetch(page, '/cart/add.js', { method: 'POST', json: { items: [{ id: v.id, quantity: 1 }] } });
+    if (add.refused) stopNotTested('Adding a product to the cart');
     await page.goto(qa.url('/checkout'));
     await page.waitForURL(/\/checkouts?\//, { timeout: 30_000 });
 

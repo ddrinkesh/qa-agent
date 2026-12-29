@@ -52,10 +52,18 @@ async function bringIntoView(page, t) {
         for (let n = el; n && n !== document.body; n = n.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(n).position)) return true;
         return false;
       })();
-      if (!fixed && (r.top < 60 || r.bottom > innerHeight - 20)) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+      if (!fixed && (r.top < 60 || r.bottom > innerHeight - 20)) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     }, null, { timeout: 1500 })
     .catch(() => {});
   await page.waitForTimeout(250);
+  // Themes that animate or re-render on scroll: draw only when the element stands still.
+  let last = null;
+  for (let i = 0; i < 8; i++) {
+    const b = await loc.boundingBox({ timeout: 1500 }).catch(() => null);
+    if (b && last && Math.abs(b.x - last.x) < 1 && Math.abs(b.y - last.y) < 1) break;
+    last = b;
+    await page.waitForTimeout(150);
+  }
 }
 
 /** Draw the marks as a fixed overlay on top of the page. Returns false when nothing was drawn. */
@@ -132,7 +140,7 @@ async function compose(page, full, close, { title, device }) {
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     await p.setContent(`<!doctype html><html><body style="margin:0;width:${W}px;overflow:hidden;background:#F4F1FB;font:600 14px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#2A2250">
       <div style="padding:16px 24px 10px;display:flex;align-items:center;gap:10px">
-        <span style="background:${RED};color:#fff;border-radius:999px;padding:4px 10px;font-weight:800;font-size:12px">BUG</span>
+        <span style="background:${RED};color:#fff;border-radius:999px;padding:4px 10px;font-weight:800;font-size:12px">LOOK HERE</span>
         <span style="font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1">${esc(title || '')}</span>
         <span style="margin-left:auto;color:#6B6585;font-size:12px;white-space:nowrap">${esc(device)}</span></div>
       <div style="display:flex;gap:24px;padding:0 24px;align-items:flex-start">

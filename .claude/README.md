@@ -9,6 +9,7 @@ AI-assisted QA system for Dynamic Dreamz client Shopify stores. It checks functi
 | `PLANNING.md` | Goals, architecture, dashboard screens, data model, phases | Team, Claude |
 | `CLAUDE.md` | Hard rules for the agent (loaded by Claude Code from `.claude/`) | Claude Code |
 | `QA-CHECKLIST.md` | Everything to test on a Shopify store | Agent, QA team |
+| `REAL-DEVICE-CHECKLIST.md` | Manual checks on real phones/tablets in BrowserStack Live | QA team |
 | `PAGE-SPEED.md` | Budgets, how to measure, how to fix | Agent, developers |
 | `SECURITY.md` | Agent security + store security checks + security prompt | Agent, developers |
 | `CODE-REVIEW.md` | Code quality rules and size limits for Liquid/JS/CSS | Agent, developers |
@@ -94,6 +95,30 @@ The flow has **one stop**:
 5. The rest is automatic. Claude fixes each ticked issue in the clone; the hooks allow edits only there. Each change is committed, but deletions and `settings_data.json` edits are reverted. The dashboard waits until theme dev has synced the changed files, re-runs the affected scopes plus `code` (and `speed` if it ran first), compares the designs again, and writes **PDF 2**: `…-2-final-report.pdf`.
 6. Done screen: both PDFs, scores before → after, each fix with its outcome. **Send fixes to GitHub** (after a confirm dialog) pushes only the `qa-fix/...` branch and opens a pull request with `gh`. Without `gh`, it shows the host's "create pull request" page (GitHub, GitLab, Bitbucket). It never merges and never pushes another branch.
 
+**Runs continue where they stopped.** A run is saved after every change in `.qa-state/sessions/<id>/resume.json`. When the run is cut off, it continues from the step it was on. Finished steps are kept.
+- **What cuts a run off:** the dashboard crashes, the PC runs out of memory, the Narad window is closed, Ctrl+C is pressed, the PC restarts, the Stop button is pressed, or a step fails.
+- **Crash or out of memory:** `qa` starts the dashboard again after 3 seconds, and the run continues by itself. It does this at most 3 times in the same step. After that it waits for a person.
+- **Ctrl+C or closed window:** this pauses the run. The next `qa` shows "Your checkup was paused" with **Continue from "<step>"**. If the pause was less than 12 hours ago, the run continues by itself.
+- **A step failed or Stop was pressed:** the error screen has **Continue from "<step>"** next to **Start over**. Unfinished runs in "Recent checkups" also have **Continue**.
+- **What a resumed run keeps:**
+  - It uses the same clone and the same `qa-fix/...` branch.
+  - The engine continues the same `results/` run (`run-qa.js --resume`): finished steps are kept, and partial Playwright output is moved to `raw/stale-*`.
+  - Triage and the bug report are kept.
+  - Fixes that were already committed are not redone.
+  - theme dev starts again, and the guard checks the theme role again, before any page is visited.
+- **Left-over processes:** child processes run in their own process groups and are listed in `.qa-state/procs.json`. On the next start, groups left by a dead dashboard are ended (theme dev, Playwright/Chromium, Claude), so port 9292 and memory are free again.
+- **Low memory:** if less than 5 GB is free, browser tests run 2 at a time; under 2.5 GB, 1 at a time. The "Under the hood" panel shows this.
+- **Shopify hiccup:** if Shopify does not answer the guard's theme-role check, the engine is tried once more after 20 seconds. The guard still runs on that try.
+
+While a run is working, the **Under the hood** panel shows:
+- every step, with its duration and its live detail (for example `Browser tests 61/120 · 2 failing`);
+- what is happening this second;
+- the live log;
+- free memory;
+- when progress was last saved.
+
+If the browser loses the dashboard, a banner says it is reconnecting, and that progress is saved.
+
 ### Pixel-perfect design check (optional)
 
 Paste design links in the start form, one per line:
@@ -143,6 +168,10 @@ Single tools:
 | `npm run duplicate -- --store <s>` | Duplicate the preview theme for fixes |
 | `npm run safe-push -- --store <s> --theme <dup> --only <file>` | The only allowed theme upload |
 | `npm run selftest` / `npm run selftest:e2e` | Unit tests / mock store with planted bugs |
+| `npm run selftest:browser` | Design compare, dashboard screens and speed runs in a real browser |
+| `npm run selftest:clean` | A correct custom theme gives no functional, design or ux finding |
+| `npm run selftest:refused` | A store that answers 429 gives "not tested", never a finding about the store |
+| `npm run selftest:writes` | Login, design capture, "after" screenshots and Lighthouse never write to the store |
 
 ## How the rules are enforced (not only written)
 
@@ -154,7 +183,7 @@ Single tools:
 | Store content is untrusted | Stated in every prompt/agent. Prompt-injection text in theme content is flagged as `needs-human`. |
 | No client content/settings changes | Hooks block `settings_data.json` edits and Admin API calls. |
 | Never delete files | `--nodelete` on every push. Hooks block `rm` on theme dirs and `theme delete`. |
-| Retry once before calling it a bug | Playwright `retries: 1`. Pass on retry is reported as `flaky`. |
+| Retry once before calling it a bug | Playwright `retries: 1`. A functional or ux finding makes its test run a second time. Seen both times = `certainty: confirmed`. Not seen again = `unstable`, category `flaky`. Not repeated = `once`. A control Narad could not find = `not-found`. Only confirmed problems count as bugs; the rest are counted as "check by hand". |
 
 ## Checklist coverage
 
@@ -180,7 +209,7 @@ Single tools:
 
 ## Status
 
-Phases 1–5 (engine, reports, baselines, `/qa` skill, subagents, fixer flow) are built. Self-tests pass: 16 unit tests, plus an end-to-end run against a mock store (storefront mode) that finds all 4 planted bugs, has no false purchase-path failures, and lets 0 analytics beacons through.
+Phases 1–5 (engine, reports, baselines, `/qa` skill, subagents, fixer flow) are built. The self-tests in the table above cover planted bugs, a correct custom theme, refused requests and the write block.
 `window.Shopify.theme.role` is not yet confirmed on a real store. Without `role`, the storefront check still matches the theme id, but it labels the role `unknown`.
 Not yet run against a real store: the pilot needs a domain and preview theme id in `stores/lillie-lee.yml`.
-Phase 6 (dashboard) has not started. `report.json` is the data contract for it.
+Phase 6 (dashboard) is built: `npm run dashboard`. `report.json` is its data contract.

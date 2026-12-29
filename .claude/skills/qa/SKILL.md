@@ -48,7 +48,7 @@ Spawn the `triage` subagent with the run directory path. It reads `report.json`,
 - merges issues that share a cause, and names the app for `app` issues
 - adds `file:line` for theme bugs when the code proves it
 
-The engine already retried each failing test once (Playwright `retries: 1`). Pass on retry = `flaky`.
+The engine already ran each test with a failure or a functional/ux finding a second time. `certainty` in `report.json` says what happened: `confirmed` (seen twice), `unstable` (not seen again, `flaky`), `once` (could not be repeated), `not-found` (Narad did not find the control: no proof of a fault).
 
 ## 4. Reviews Claude does (tools cannot decide these)
 
@@ -102,4 +102,4 @@ A human publishes. The agent never runs `shopify theme publish`.
 
 ## Visual baselines
 
-First run for a store: there are no baselines yet, so visual tests report `visual-no-baseline`. A QA or developer reviews `screenshots/pages/`, then runs `npm run baseline -- --store <store> --yes`. The agent never approves baselines by itself.
+First run for a store: there are no baselines yet, so the report has one setup note and no visual comparison takes place. A QA or developer reviews `screenshots/pages/`, then runs `npm run baseline -- --store <store> --yes`. The agent never approves baselines by itself.

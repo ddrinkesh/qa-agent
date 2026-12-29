@@ -10,9 +10,10 @@ const HANDLE = /^[a-z0-9][a-z0-9-]*$/;
  * Accepts: "shop", "shop.myshopify.com", "https://shop.myshopify.com/...",
  * "https://admin.shopify.com/store/shop/...", a preview link, or a custom domain.
  * Returns { domain: "<shop>.myshopify.com", handle } or { customDomain } when the
- * myshopify domain must be looked up from the storefront.
+ * myshopify domain must be looked up from the storefront. A preview link adds linkTheme.
  */
 export function parseStoreLink(input) {
+  let linkTheme; // theme of a pasted preview link
   let s = String(input || '').trim().toLowerCase();
   if (!s) throw new Error('Store link is required');
   if (HANDLE.test(s)) return { handle: s, domain: `${s}.myshopify.com` };
@@ -20,14 +21,15 @@ export function parseStoreLink(input) {
   let u;
   try {
     u = new URL(s);
+    linkTheme = u.searchParams.get('preview_theme_id')?.match(/^\d{6,}$/)?.[0];
   } catch {
     throw new Error(`Not a valid store link: ${input}`);
   }
   const admin = u.hostname === 'admin.shopify.com' && u.pathname.match(/^\/store\/([a-z0-9][a-z0-9-]*)/);
   if (admin) return { handle: admin[1], domain: `${admin[1]}.myshopify.com` };
   const my = u.hostname.match(/^([a-z0-9][a-z0-9-]*)\.myshopify\.com$/);
-  if (my) return { handle: my[1], domain: u.hostname };
-  if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(u.hostname)) return { customDomain: u.hostname };
+  if (my) return { handle: my[1], domain: u.hostname, linkTheme };
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(u.hostname)) return { customDomain: u.hostname, linkTheme };
   throw new Error(`Not a valid store link: ${input}`);
 }
 

@@ -53,6 +53,8 @@ export const designMethods = {
     const d = this.design;
     if (!d.links.length) return;
     d.status = 'fetching';
+    d.frames = []; // a resumed run reads the designs again from the start
+    d.errors = [];
     this.setPhase('design', { status: 'running', progress: 2, started: Date.now(), detail: `Reading ${d.links.length} design link(s)` });
     fs.mkdirSync(d.dir, { recursive: true });
     let n = 0;
@@ -163,11 +165,14 @@ export const designMethods = {
       });
     }
     if (d.status === 'failed') return;
+    // A resumed run: findings from the cut-off attempt are set aside, not counted twice.
+    const dj = path.join(this.run1, 'raw', 'findings', 'design.jsonl');
+    if (fs.existsSync(dj)) fs.renameSync(dj, `${dj}.stale-${Date.now()}`);
     const { findings, index } = await this.compareAll(this.run1, 1, { vision: this.input.triage !== false });
     d.index = index;
     appendFindings(path.join(this.run1, 'raw', 'findings', 'design.jsonl'), findings);
     this.report1 = buildReport(this.run1);
-    const rows = Object.values(d.results).flatMap((r) => r.before || []);
+    const rows = Object.values(d.results).flatMap((r) => (r.before || []).filter((s) => s.key !== 'page'));
     const off = rows.filter((r) => r.ratio >= TOL.ratioLow).length;
     this.setPhase('design', { status: 'done', progress: 100, ended: Date.now(), detail: `${rows.length} sections compared · ${off} differ · ${findings.length} finding(s)` });
     this.act('');
@@ -181,6 +186,7 @@ export const designMethods = {
     const index = {};
     const all = [];
     const maps = d.mappings.filter((m) => m.include);
+    if (pass === 2) for (const r of Object.values(d.results)) delete r.after;
     let k = 0;
     for (const m of maps) {
       this.check();
@@ -194,11 +200,11 @@ export const designMethods = {
       }
       try {
         this.act(`Design: capturing ${pagePath} at ${m.width}px`);
-        const store = await captureStore(this.cfg, { pagePath, width: m.width, outFile: path.join(d.dir, `${m.id}-store-${pass}.png`) });
+        const store = await captureStore(this.cfg, { pagePath, width: m.width, outFile: path.join(d.dir, `${m.id}-store-${pass}.png`), runDir, template: m.template });
         this.act(`Design: comparing "${frame.name}"`);
         const mm = { id: `${m.id}-${pass}`, name: frame.name, page: pagePath, device: m.device, width: m.width };
         const r = await compareMapping(mm, frame, store, { runDir, outDir: d.dir });
-        d.results[m.id] = { ...(d.results[m.id] || {}), name: frame.name, page: pagePath, width: m.width, [pass === 1 ? 'before' : 'after']: r.sections, [`spec${pass}`]: { matched: r.specMatched, total: r.specTotal } };
+        d.results[m.id] = { ...(d.results[m.id] || {}), name: frame.name, page: pagePath, width: m.width, [pass === 1 ? 'before' : 'after']: r.sections, [`spec${pass}`]: { matched: r.specMatched, total: r.specTotal }, ...(pass === 2 && { keys2: r.findings.map((f) => f.key) }) };
         findings.push(...r.findings);
         Object.assign(index, r.index);
         for (const s of r.sections) if (s.key !== 'page') all.push({ ...s, key: `${m.id}:${s.key}`, mapId: m.id, mapName: frame.name, page: pagePath, device: `${m.device} ${m.width}px` });
@@ -207,26 +213,21 @@ export const designMethods = {
         this.notes.push(`Design compare failed for "${frame.name}" (${pagePath}): ${redact(e.message)}`);
       }
     }
-    if (vision && all.some((s) => s.ratio >= TOL.ratioLow)) {
+    if (pass === 2) this.applyVerdicts(findings, index, all);
+    if (vision && all.some((s) => s.ratio === null || s.ratio >= TOL.ratioLow)) {
       this.setPhase('design', { progress: 88, detail: 'Claude is reviewing the sections that differ' });
       try {
         const v = await visionReview(all, { runDir, signal: this.abort.signal, onEvent: (e) => this.act(`Claude (design): ${e.text}`) });
-        const byKey = new Map(v.verdicts.map((x) => [x.key, x.verdict]));
-        // Raw section findings: replaced by Claude's specific findings ("differs"),
-        // demoted to content ("content-only"), or dropped ("match").
-        for (let i = findings.length - 1; i >= 0; i--) {
-          const f = findings[i];
-          const ref = index[f.key];
-          if (!ref || f.check !== 'design-section') continue;
-          const verdict = byKey.get(`${ref.mapId.replace(/-\d$/, '')}:${ref.section}`);
-          if (verdict === 'match') findings.splice(i, 1);
-          else if (verdict === 'content-only') Object.assign(f, { category: 'content', severity: 'low', fix: 'Content difference (images/copy/prices): report to the client.' });
-          else if (verdict === 'differs' && v.findings.some((x) => x.key === `${ref.mapId.replace(/-\d$/, '')}:${ref.section}`)) findings.splice(i, 1);
+        d.verdicts = {};
+        for (const x of v.verdicts) {
+          const s = all.find((y) => y.key === x.key);
+          d.verdicts[x.key] = { verdict: x.verdict, ratio: s.ratio, sName: s.sName, listed: v.findings.some((y) => y.key === x.key) };
         }
+        this.applyVerdicts(findings, index, all);
         for (const x of v.findings) {
           findings.push(x.finding);
           const [mapId, section] = x.key.split(':');
-          index[x.finding.key] = { mapId: `${mapId}-${pass}`, section };
+          index[x.finding.key] = { mapId: `${mapId}-${pass}`, section, kind: 'pixels' };
         }
       } catch (e) {
         if (this.abort.signal.aborted) throw e;
@@ -234,6 +235,25 @@ export const designMethods = {
       }
     }
     return { findings, index };
+  },
+
+  /**
+   * Claude's verdict per section, applied to the raw pixel findings: dropped ("match"), replaced by
+   * the specific findings ("differs"), or a content difference ("content-only"). The re-test uses the
+   * verdicts of the first run, unless the section became clearly worse.
+   */
+  applyVerdicts(findings, index, all) {
+    for (let i = findings.length - 1; i >= 0; i--) {
+      const f = findings[i];
+      const ref = index[f.key];
+      if (!ref || !['design-section', 'design-not-compared'].includes(f.check)) continue;
+      const key = `${ref.mapId.replace(/-\d$/, '')}:${ref.section}`;
+      const v = this.design.verdicts?.[key];
+      const now = all.find((s) => s.key === key);
+      if (!v || !now || v.sName !== now.sName || (now.ratio ?? 0) > (v.ratio ?? 0) * 1.25 + 0.01) continue;
+      if (v.verdict === 'match' || (v.verdict === 'differs' && v.listed)) findings.splice(i, 1);
+      else if (v.verdict === 'content-only') Object.assign(f, { category: 'content', severity: 'low', fix: 'Content difference (images/copy/prices): report to the client.' });
+    }
   },
 
   /** After fixes: re-capture and compare; adds design findings to the re-test run. */
@@ -247,15 +267,23 @@ export const designMethods = {
     return true;
   },
 
-  /** Section ratio before/after for a design finding, or null if it is not a section finding. */
+  /** Is this design finding fixed? Judged on the page as captured again; not captured again = not tested. */
   designOutcome(issue) {
     const ref = this.design.index?.[issue.key];
     if (!ref) return null;
     const r = this.design.results[ref.mapId.replace(/-\d$/, '')];
-    const b = r?.before?.find((s) => s.key === ref.section);
-    const a = r?.after?.find((s) => s.key === ref.section);
+    if (!r?.after) return { tested: false };
+    if (ref.kind === 'finding') return { tested: true, fixed: !(r.keys2 || []).includes(issue.key) };
+    const b = r.before?.find((s) => s.key === ref.section);
+    const a = r.after.find((s) => s.key === ref.section);
     if (!b || !a) return { tested: false };
-    return { tested: true, fixed: a.ratio < TOL.ratioLow || a.ratio <= b.ratio * 0.25, before: b.ratio, after: a.ratio, afterShot: a.composite, beforeShot: b.composite };
+    const shots = { afterShot: a.composite, beforeShot: b.composite };
+    if (ref.kind === 'height') {
+      const [h1, h2] = [b, a].map((s) => s.storeHeight - s.designHeight);
+      return { tested: true, fixed: Math.abs(h2) < TOL.height, note: `height against the design ${h1 > 0 ? '+' : ''}${h1}px → ${h2 > 0 ? '+' : ''}${h2}px`, ...shots };
+    }
+    if (a.ratio === null) return { tested: false };
+    return { tested: true, fixed: a.ratio < TOL.ratioLow, note: `design mismatch ${b.ratio === null ? 'not measured' : `${(b.ratio * 100).toFixed(1)}%`} → ${(a.ratio * 100).toFixed(1)}%`, ...shots };
   },
 
   designTable() {

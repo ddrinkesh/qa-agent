@@ -17,6 +17,15 @@ if curl -s --max-time 2 "$URL/api/me" >/dev/null 2>&1; then
   exit 0
 fi
 
+# Started from the desktop icon, PATH has no nvm (it is set up in ~/.bashrc only), so a Shopify CLI
+# installed with nvm's npm looks missing. Use the newest nvm Node that has the CLI.
+if ! command -v shopify >/dev/null 2>&1; then
+  for cli in $(printf '%s\n' "${NVM_DIR:-$HOME/.nvm}"/versions/node/*/bin/shopify | sort -V); do
+    if [ -x "$cli" ]; then NVM_BIN_DIR="$(dirname "$cli")"; fi
+  done
+  if [ -n "${NVM_BIN_DIR:-}" ]; then export PATH="$NVM_BIN_DIR:$PATH"; fi
+fi
+
 if ! command -v node >/dev/null 2>&1; then
   echo "Node.js is not installed. Install Node.js 20 or newer, then run qa again." >&2
   read -rp "Press Enter to close." _ || true
@@ -32,4 +41,25 @@ if ! node -e "const fs=require('fs');const {chromium}=require('@playwright/test'
   npx playwright install chromium
 fi
 
-exec node scripts/dashboard/server.js "$@" --open
+# Keep Narad running. If it stops unexpectedly (out of memory, a crash), start it again after
+# a few seconds: an interrupted QA run then continues from the step it was on.
+# Exit 0 = closed on purpose (Ctrl+C, window closed); 3 = cannot start (port in use): no restart.
+OPEN="--open"
+fast=0
+while true; do
+  started=$(date +%s)
+  set +e
+  node scripts/dashboard/server.js "$@" $OPEN
+  code=$?
+  set -e
+  OPEN=""
+  if [ "$code" -eq 0 ] || [ "$code" -eq 3 ] || [ "$code" -eq 130 ]; then exit "$code"; fi
+  if [ $(( $(date +%s) - started )) -lt 20 ]; then fast=$((fast + 1)); else fast=0; fi
+  if [ "$fast" -ge 5 ]; then
+    echo "Narad stopped 5 times in a row right after starting (exit $code). Not starting it again." >&2
+    read -rp "Press Enter to close." _ || true
+    exit "$code"
+  fi
+  echo "Narad stopped unexpectedly (exit $code$( [ "$code" -eq 137 ] && echo ', probably out of memory')). Starting again in 3 seconds; a running QA continues where it stopped…" >&2
+  sleep 3
+done

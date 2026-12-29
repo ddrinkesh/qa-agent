@@ -25,52 +25,51 @@ function nameSim(a, b) {
   return n / Math.max(A.size, B.size);
 }
 
-/** Order-preserving greedy alignment of design sections to store sections. */
+/** Order-preserving alignment of design sections to store sections: the best total of name and height likeness. */
 export function alignSections(dSecs, sSecs) {
-  if (dSecs.length === sSecs.length) return { pairs: dSecs.map((d, i) => [d, sSecs[i]]), missing: [], extra: [] };
+  const score = (d, s) => Math.min(d.h, s.h) / Math.max(d.h, s.h, 1) + 2 * nameSim(d.name, s.name) - 0.35;
+  const [n, m] = [dSecs.length, sSecs.length];
+  const best = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], best[i + 1][j + 1] + score(dSecs[i], sSecs[j]));
   const pairs = [];
   const missing = [];
   const extra = [];
-  let j = 0;
-  for (let i = 0; i < dSecs.length; i++) {
-    const d = dSecs[i];
-    let best = -1;
-    let bestScore = 0;
-    for (let k = j; k < Math.min(sSecs.length, j + 3); k++) {
-      const s = sSecs[k];
-      const score = 1 - Math.abs(d.h - s.h) / Math.max(d.h, s.h) + nameSim(d.name, s.name) - (k - j) * 0.15;
-      if (score > bestScore) {
-        bestScore = score;
-        best = k;
-      }
-    }
-    const designLeft = dSecs.length - i;
-    const storeLeft = sSecs.length - j;
-    if (best === -1 || (bestScore < 0.35 && designLeft > storeLeft)) {
-      missing.push(d);
-      continue;
-    }
-    for (let k = j; k < best; k++) extra.push(sSecs[k]);
-    pairs.push([d, sSecs[best]]);
-    j = best + 1;
+  let [i, j] = [0, 0];
+  while (i < n && j < m) {
+    const sc = score(dSecs[i], sSecs[j]);
+    if (sc > 0 && best[i][j] === best[i + 1][j + 1] + sc) pairs.push([dSecs[i++], sSecs[j++]]);
+    else if (best[i][j] === best[i + 1][j]) missing.push(dSecs[i++]);
+    else extra.push(sSecs[j++]);
   }
-  for (let k = j; k < sSecs.length; k++) extra.push(sSecs[k]);
+  missing.push(...dSecs.slice(i));
+  extra.push(...sSecs.slice(j));
   return { pairs, missing, extra };
 }
 
+/** CSS colour as it looks on white: [r, g, b], or null when the notation is not known. */
 function rgb(c) {
   if (!c) return null;
   const s = String(c).trim();
+  const flat = (v, a = 1) => v.map((x) => x * a + 255 * (1 - a));
   let m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i);
   if (m) {
     const h = m[1].length === 3 ? m[1].split('').map((x) => x + x).join('') : m[1];
-    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return flat([0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)), m[2] ? parseInt(m[2], 16) / 255 : 1);
   }
-  m = s.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  const alpha = (x) => (x === undefined ? 1 : x.endsWith('%') ? parseFloat(x) / 100 : Number(x));
+  m = s.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?/i);
+  if (m) return flat([Number(m[1]), Number(m[2]), Number(m[3])], alpha(m[4]));
+  m = s.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?/i);
+  return m ? flat([m[1], m[2], m[3]].map((x) => Number(x) * 255), alpha(m[4])) : null;
 }
 const hex = (c) => (c ? '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('') : '');
 const family = (f) => String(f || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// What a file or a font service adds to a family name; "Condensed" or "Tight" is another font.
+const FONT_SUFFIX = /^(n\d|\d+|thin|hairline|extra|ultra|semi|demi|light|book|normal|regular|roman|medium|bold|black|heavy|italic|variable|var|vf|web|pro|std|mt|latin|fallback)*$/;
+function sameFamily(a, b) {
+  const [long, short] = [family(a), family(b)].sort((x, y) => y.length - x.length);
+  return !short || (long.includes(short) && FONT_SUFFIX.test(long.replace(short, '')));
+}
 
 /** Spec differences for texts present in both (matched by normalised text, nearest y). */
 export function specCheck(dTexts, sTexts) {
@@ -90,7 +89,7 @@ export function specCheck(dTexts, sTexts) {
     }
     const s = d.y === undefined ? cands[0] : cands.reduce((a, b) => (Math.abs(b.y - d.y) < Math.abs(a.y - d.y) ? b : a));
     const add = (prop, css, expected, actual, sev) => diffs.push({ prop, css, expected: String(expected), actual: String(actual), severity: sev, text: d.text, selector: s.selector, y: s.y });
-    if (d.fontFamily && s.fontFamily && !family(s.fontFamily).includes(family(d.fontFamily)) && !family(d.fontFamily).includes(family(s.fontFamily))) add('font family', 'font-family', d.fontFamily, s.fontFamily, 'medium');
+    if (d.fontFamily && s.fontFamily && !sameFamily(d.fontFamily, s.fontFamily)) add('font family', 'font-family', d.fontFamily, s.fontFamily, 'medium');
     if (d.fontSize !== undefined && Math.abs(d.fontSize - s.fontSize) > TOL.fontSize) add('font size', 'font-size', `${d.fontSize}px`, `${s.fontSize}px`, 'medium');
     if (d.fontWeight !== undefined && Number(s.fontWeight) && Math.abs(d.fontWeight - Number(s.fontWeight)) >= TOL.weight) add('font weight', 'font-weight', d.fontWeight, s.fontWeight, 'low');
     if (d.lineHeight !== undefined && d.lineHeight !== null && s.lineHeight !== null && Math.abs(d.lineHeight - s.lineHeight) > TOL.lineHeight) add('line height', 'line-height', `${d.lineHeight}px`, `${s.lineHeight}px`, 'low');
@@ -112,9 +111,12 @@ export async function compareMapping(m, design, store, { runDir, outDir }) {
   const W = Math.min(design.width, store.width);
   const dSecs = design.sections?.length ? design.sections : [{ name: 'page', x: 0, y: 0, w: design.width, h: design.height }];
   const sSecs = store.sections?.length ? store.sections : [{ name: 'page', x: 0, y: 0, w: store.width, h: store.height }];
-  const { pairs, missing, extra } = alignSections(dSecs, sSecs);
-  const regions = pairs.map(([d, s], i) => ({
-    key: `s${String(i + 1).padStart(2, '0')}`,
+  // A design that is one block says nothing about sections: the whole page is compared once.
+  const whole = dSecs.length < 2 && sSecs.length > 1;
+  const page = (h) => ({ name: 'full page', x: 0, y: 0, w: W, h });
+  const { pairs, missing, extra } = whole ? { pairs: [[page(design.height), page(store.height)]], missing: [], extra: [] } : alignSections(dSecs, sSecs);
+  const regions = pairs.map(([d, s]) => ({
+    key: `s${String(whole ? 1 : dSecs.indexOf(d) + 1).padStart(2, '0')}`, // the design section's own number: the same in the re-test
     d: { x: 0, y: d.y, w: W, h: d.h },
     s: { x: 0, y: s.y, w: W, h: s.h },
     masks: (store.media || []).filter((r) => r.y + r.h > s.y && r.y < s.y + s.h),
@@ -127,14 +129,28 @@ export async function compareMapping(m, design, store, { runDir, outDir }) {
   const where = { page: m.page, device: `${m.device} ${m.width}px` };
   const findings = [];
   const index = {};
+  const mapId = m.id.replace(/-\d$/, '');
+  /** Findings are kept per design frame ("Home 1440" and "Home 375" are two), with a key that is the same in the re-test. */
+  const push = (f, section, kind) => {
+    const x = finding({ ...f, same: `${mapId}|${f.same || section}` });
+    findings.push(x);
+    index[x.key] = { mapId: m.id, section, kind };
+  };
   const sections = res.map((r) => {
     const reg = regions.find((x) => x.key === r.key);
     return { key: r.key, dName: reg.dName, sName: reg.sName, ratio: r.ratio, designHeight: reg.d.h, storeHeight: reg.s.h, composite: r.compositeFile };
   });
   for (const s of sections.filter((x) => x.key !== 'page')) {
     const dh = s.storeHeight - s.designHeight;
-    if (s.ratio >= TOL.ratioLow) {
-      const f = finding({
+    if (s.ratio === null) {
+      push({
+        source: 'design-compare', check: 'design-not-compared', area: 'design', ...where, severity: 'low', category: 'needs-human',
+        title: `Section could not be compared with the design (${m.name}): "${s.sName}"`,
+        expected: `matches design section "${s.dName}"`, actual: 'images or video cover the whole section, and those are never compared',
+        screenshot: path.relative(runDir, s.composite), fix: 'Look at the picture: design and store are side by side.',
+      }, s.key, 'pixels');
+    } else if (s.ratio >= TOL.ratioLow) {
+      push({
         source: 'design-compare', check: 'design-section', area: 'design', ...where,
         severity: s.ratio >= TOL.ratioMedium ? 'medium' : 'low', category: 'needs-human',
         title: `Design mismatch (${m.name}): section "${s.sName}" vs design "${s.dName}"`,
@@ -142,23 +158,20 @@ export async function compareMapping(m, design, store, { runDir, outDir }) {
         actual: `${pct(s.ratio)} of compared pixels differ (media masked); height ${s.storeHeight}px (${dh >= 0 ? '+' : ''}${dh}px)`,
         screenshot: path.relative(runDir, s.composite),
         fix: 'Compare the section with the design; adjust spacing, sizes and colours in the section CSS.',
-      });
-      findings.push(f);
-      index[f.key] = { mapId: m.id, section: s.key };
-    } else if (Math.abs(dh) >= TOL.height) {
-      const f = finding({
+      }, s.key, 'pixels');
+    }
+    if (Math.abs(dh) >= TOL.height) {
+      push({
         source: 'design-compare', check: 'design-height', area: 'design', ...where,
         severity: Math.abs(dh) >= TOL.heightMedium ? 'medium' : 'low', category: 'needs-human',
         title: `Section height differs from design (${m.name}): "${s.sName}"`,
         expected: `${s.designHeight}px`, actual: `${s.storeHeight}px`, screenshot: path.relative(runDir, s.composite),
         fix: 'Check vertical padding/margins of the section against the design.',
-      });
-      findings.push(f);
-      index[f.key] = { mapId: m.id, section: s.key };
+      }, s.key, 'height');
     }
   }
-  for (const d of missing) findings.push(finding({ source: 'design-compare', check: 'design-section-missing', area: 'design', ...where, severity: 'medium', category: 'needs-human', title: `Design section not found on the page (${m.name}): "${d.name}"`, expected: `a section like "${d.name}" (${d.h}px)`, actual: 'no matching section in page order' }));
-  for (const s of extra) findings.push(finding({ source: 'design-compare', check: 'design-section-extra', area: 'design', ...where, severity: 'low', category: 'needs-human', title: `Page section not in the design (${m.name}): "${s.name}"`, expected: 'not in design', actual: `section "${s.name}" (${s.h}px)` }));
+  for (const d of missing) push({ same: `missing ${dSecs.indexOf(d) + 1}`, source: 'design-compare', check: 'design-section-missing', area: 'design', ...where, severity: 'medium', category: 'needs-human', title: `Design section not found on the page (${m.name}): "${d.name}"`, expected: `a section like "${d.name}" (${d.h}px)`, actual: 'no matching section in page order' }, '', 'finding');
+  for (const s of extra) push({ same: `extra ${s.name}`, source: 'design-compare', check: 'design-section-extra', area: 'design', ...where, severity: 'low', category: 'needs-human', title: `Page section not in the design (${m.name}): "${s.name}"`, expected: 'not in design', actual: `section "${s.name}" (${s.h}px)` }, '', 'finding');
 
   // Spec check, grouped by property + values so one CSS rule = one issue.
   const spec = specCheck(design.texts || [], store.texts || []);
@@ -170,18 +183,18 @@ export async function compareMapping(m, design, store, { runDir, outDir }) {
   }
   for (const list of groups.values()) {
     const d = list[0];
-    findings.push(
-      finding({
+    push(
+      {
+        same: `${d.css} ${d.expected.replace(/\W+/g, '_')} ${d.text}`,
         source: 'design-spec', check: `design-spec-${d.css}`, area: 'design', ...where, severity: d.severity, category: 'bug',
         title: `Design spec (${m.name}): ${d.prop} of "${d.text.slice(0, 40)}"${list.length > 1 ? ` and ${list.length - 1} more` : ''}`,
         expected: `${d.css}: ${d.expected}`, actual: `${d.css}: ${d.actual}`,
         evidence: `texts: ${list.slice(0, 5).map((x) => `"${x.text.slice(0, 40)}" (${x.selector})`).join('; ')}`,
         fix: `Set ${d.css} to ${d.expected} on ${list[0].selector}${list.length > 1 ? ' and the other listed elements' : ''}, in the theme CSS (not inline, not settings_data.json).`,
-      }),
-    );
+      }, '', 'finding');
   }
   if (spec.notFound.length >= 3) {
-    findings.push(finding({ source: 'design-spec', check: 'design-text-missing', area: 'design', ...where, severity: 'low', category: 'content', title: `Design text not on the page (${m.name})`, expected: 'same copy as the design', actual: `${spec.notFound.length} design text(s) not found`, evidence: spec.notFound.slice(0, 10).map((t) => `"${t.slice(0, 50)}"`).join('; '), fix: 'Content difference: report to the client. Not a theme fix.' }));
+    push({ same: 'text', source: 'design-spec', check: 'design-text-missing', area: 'design', ...where, severity: 'low', category: 'content', title: `Design text not on the page (${m.name})`, expected: 'same copy as the design', actual: `${spec.notFound.length} design text(s) not found`, evidence: spec.notFound.slice(0, 10).map((t) => `"${t.slice(0, 50)}"`).join('; '), fix: 'Content difference: report to the client. Not a theme fix.' }, '', 'finding');
   }
   return { sections, findings, index, specMatched: spec.matched, specTotal: (design.texts || []).length };
 }
@@ -191,7 +204,8 @@ export async function compareMapping(m, design, store, { runDir, outDir }) {
  * what a client would notice. Returns { replace: Set<findingKey>, findings: [], verdicts }.
  */
 export async function visionReview(items, { runDir, onEvent, signal, max = 8 }) {
-  const pick = items.filter((x) => x.ratio >= TOL.ratioLow).sort((a, b) => b.ratio - a.ratio).slice(0, max);
+  // Sections hidden by image masks have no number: Claude looks at them after the measured ones.
+  const pick = items.filter((x) => x.ratio === null || x.ratio >= TOL.ratioLow).sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0)).slice(0, max);
   if (!pick.length) return { findings: [], verdicts: [] };
   const prompt = [
     'You review Shopify store pages against their design for pixel-perfect QA. Follow .claude/CLAUDE.md and .claude/PROMPTS.md #2 if present.',
@@ -221,11 +235,11 @@ export async function visionReview(items, { runDir, onEvent, signal, max = 8 }) 
       findings.push({
         key: src.key,
         finding: finding({
-          source: 'design-vision', check: 'design-visual', area: 'design', page: src.page, device: src.device,
+          same: `${src.key} ${d.title}`, source: 'design-vision', check: 'design-visual', area: 'design', page: src.page, device: src.device,
           severity: d.severity === 'medium' ? 'medium' : 'low', category: 'bug',
           title: `Design (${src.mapName}): ${String(d.title || 'visual difference').slice(0, 120)}`,
           expected: d.expected, actual: d.actual, fix: d.fix, screenshot: path.relative(runDir, src.composite),
-          evidence: `section "${src.sName}" vs design "${src.dName}": ${pct(src.ratio)} pixels differ`,
+          evidence: `section "${src.sName}" vs design "${src.dName}": ${src.ratio === null ? 'covered by images, looked at by eye' : `${pct(src.ratio)} pixels differ`}`,
         }),
       });
     }

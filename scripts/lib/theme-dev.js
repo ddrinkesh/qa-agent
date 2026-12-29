@@ -6,7 +6,7 @@
 // - --nodelete: files deleted locally are never deleted remotely;
 // - the caller must run guard() on the reported theme id and stop() on anything but a non-main role;
 // - tokens and storefront passwords go through env, never argv.
-import { spawn } from 'node:child_process';
+import { spawnGroup, killTree } from './procs.js';
 import { secret } from './config.js';
 import { redact } from './redact.js';
 
@@ -24,7 +24,7 @@ export function startThemeDev(cfg, { dir, port = 9292, onLine = () => {} } = {})
   if (pw) env.SHOPIFY_FLAG_STORE_PASSWORD = pw;
 
   const args = ['theme', 'dev', '--store', cfg.domain, '--path', dir, '--port', String(port), '--nodelete', '--no-color', '--no-input', '--live-reload', 'off', '--error-overlay', 'silent'];
-  const child = spawn('shopify', args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawnGroup('shopify', args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] }, 'theme dev');
 
   const lines = []; // { t, text }
   const listeners = new Set();
@@ -110,8 +110,8 @@ export function startThemeDev(cfg, { dir, port = 9292, onLine = () => {} } = {})
     new Promise((resolve) => {
       if (exited) return resolve();
       child.once('close', () => resolve());
-      child.kill('SIGINT');
-      setTimeout(() => !exited && child.kill('SIGKILL'), 8000);
+      killTree(child, 'SIGINT');
+      setTimeout(() => !exited && killTree(child, 'SIGKILL'), 8000);
     });
 
   return { child, ready, waitForSync, stop, get themeId() { return themeId; }, get exited() { return exited; }, tail: (n = 20) => lines.slice(-n).map((l) => l.text) };

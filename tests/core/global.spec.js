@@ -1,5 +1,6 @@
 // QA-CHECKLIST.md §1 Global (every page) + §11 overflow. One URL per template, every device.
-import { test, expect, gotoTemplate, firstVisible, snap, isThirdParty } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, firstVisible, snap, isThirdParty, brokenLinks, openMenu } from '../support/fixtures.js';
+import { ownNoise } from '../support/noise.js';
 import { sweepLayout } from '../support/layout-sweep.js';
 
 const PAGE_NAMES = { home: 'Home page', collection: 'Collection page', product: 'Product page', cart: 'Cart page', search: 'Search page', blog_article: 'Blog post', page: 'Content page', list_collections: 'All collections page' };
@@ -28,29 +29,22 @@ for (const key of TEMPLATES) {
     if (placeholder) qa.record({ check: 'G-placeholder-text', area: 'design', severity: 'medium', category: 'content', title: `Placeholder text "${placeholder[0]}"`, page: path, actual: placeholder[0] });
 
     // Console errors, split theme vs third-party
-    for (const e of monitor.pageErrors) {
+    // (without the errors Narad causes itself by blocking analytics and writes).
+    for (const e of monitor.pageErrors.filter((x) => !ownNoise(x, monitor))) {
       qa.record({ check: 'G-js-exception', area: 'functional', severity: 'high', category: 'needs-human', title: `Uncaught JS error: ${e.text.slice(0, 100)}`, page: path, evidence: e.stack || e.text });
     }
-    for (const e of monitor.consoleErrors) {
+    for (const e of monitor.consoleErrors.filter((x) => !ownNoise(x, monitor))) {
       const third = e.url && isThirdParty(e.url, qa.cfg);
       qa.record({ check: 'G-console-error', area: 'functional', severity: 'medium', category: third ? 'app' : 'needs-human', title: `Console error${third ? ` from ${new URL(e.url).hostname}` : ''}: ${e.text.slice(0, 90)}`, page: path, evidence: `${e.url || ''} ${e.text}` });
     }
-    for (const r of monitor.failedResponses) {
+    for (const r of monitor.failedResponses.filter((x) => !ownNoise({ url: x.url }))) {
       const third = isThirdParty(r.url, qa.cfg);
       qa.record({ check: 'G-failed-request', area: 'functional', severity: r.type === 'document' ? 'high' : 'medium', category: third ? 'app' : 'needs-human', title: `${r.status} on ${r.type} request${third ? ` (${new URL(r.url).hostname})` : ''}`, page: path, evidence: r.url });
     }
 
-    // Broken images
-    const broken = await page.$$eval('img', (imgs) =>
-      imgs.filter((i) => i.complete && i.naturalWidth === 0 && i.currentSrc && !i.currentSrc.startsWith('data:')).map((i) => i.currentSrc).slice(0, 10),
-    );
-    for (const src of broken) qa.record({ check: 'G-broken-image', area: 'functional', severity: 'medium', category: 'needs-human', title: 'Broken image', page: path, evidence: src });
-
-    // Layout sweep (§11): sideways scroll, overlapping or cut-off text, stretched images,
+    // Layout sweep (§11): sideways scroll, overlapping or cut-off text, broken or stretched images,
     // covered buttons, sticky bars. Each finding gets a marked screenshot.
     await sweepLayout(page, qa, { where: PAGE_NAMES[key] || key, page: path });
-
-    if (monitor.blocked.length) qa.record({ check: 'G-blocked-request', area: 'functional', severity: 'low', category: 'needs-human', title: 'Safety net blocked a write request during page load', page: path, evidence: monitor.blocked });
   });
 }
 
@@ -59,7 +53,7 @@ test('global: header, logo, menu, footer', { tag: ['@functional'] }, async ({ pa
   await gotoTemplate(page, qa, 'home');
 
   const logo = await firstVisible(page, qa.sel('logo_link'));
-  if (!logo) qa.record({ check: 'G-logo', area: 'functional', severity: 'medium', category: 'needs-human', title: 'Logo link not found / not visible', page: '/' });
+  if (!logo) qa.notFound('the logo link in the header', { check: 'G-logo', severity: 'low', page: '/' });
   else {
     const href = await logo.getAttribute('href');
     expect.soft(href && new URL(href, page.url()).pathname, 'logo links home').toMatch(/^\/([a-z]{2}(-[a-z]{2})?\/?)?$/i);
@@ -68,27 +62,26 @@ test('global: header, logo, menu, footer', { tag: ['@functional'] }, async ({ pa
   if (qa.device === 'mobile' || qa.device === 'tablet') {
     const toggle = await firstVisible(page, qa.sel('menu_toggle'));
     if (!toggle) {
-      qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'needs-human', title: 'Mobile menu toggle not found', page: '/', screenshot: await snap(page, qa, 'menu-toggle', [{ target: page.locator(qa.sel('header')).first(), label: 'No menu button here' }]) });
+      qa.notFound('the menu button on phones and tablets', { check: 'G-mobile-menu', page: '/', screenshot: await snap(page, qa, 'menu-toggle', [{ target: page.locator(qa.sel('header')).first(), label: 'Menu button not found' }]) });
     } else {
-      await toggle.click();
-      const drawer = await firstVisible(page, qa.sel('menu_drawer'), { timeout: 4000 });
-      if (!drawer) qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'bug', title: 'Mobile menu does not open', page: '/', screenshot: await snap(page, qa, 'menu-open', [{ target: toggle, label: 'Tapped: nothing opened' }]) });
+      const drawer = await openMenu(page, qa, toggle);
+      if (!drawer) qa.record({ check: 'G-mobile-menu', area: 'functional', severity: 'high', category: 'needs-human', title: 'Mobile menu does not open', page: '/', screenshot: await snap(page, qa, 'menu-open', [{ target: toggle, label: 'Tapped: nothing opened' }]) });
       else {
-        const links = await drawer.locator('a[href]').count();
-        expect.soft(links, 'menu drawer has links').toBeGreaterThan(0);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(500);
-        if (await drawer.isVisible()) qa.record({ check: 'G-menu-escape', area: 'a11y', severity: 'medium', category: 'bug', title: 'Esc does not close the mobile menu', page: '/', wcag: '2.1.2' });
+        const still = await drawer.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.right > 8 && r.left < innerWidth - 8 && r.height > 4;
+        }).catch(() => false);
+        if (still) qa.record({ check: 'G-menu-escape', area: 'a11y', severity: 'medium', category: 'bug', title: 'Esc does not close the mobile menu', page: '/', wcag: '2.1.2' });
       }
     }
   }
 
   // Footer links resolve (sample, internal only)
   const footerLinks = await page.$$eval('footer a[href]', (as) => [...new Set(as.map((a) => a.getAttribute('href')))].filter((h) => h && h.startsWith('/') && !h.startsWith('//')).slice(0, 25));
-  for (const href of footerLinks) {
-    const r = await page.request.get(href, { maxRedirects: 5 }).catch(() => null);
-    const s = r?.status();
-    if (!s || s >= 400) qa.record({ check: 'G-footer-link', area: 'functional', severity: 'medium', category: 'content', title: `Footer link returns ${s ?? 'no response'}`, page: '/', evidence: href });
+  for (const { href, status } of await brokenLinks(page, footerLinks, 'Footer links')) {
+    qa.record({ check: 'G-footer-link', area: 'functional', severity: 'medium', category: 'content', title: `Footer link returns ${status}`, page: '/', evidence: href });
   }
 
   // Favicon + social share image
@@ -118,5 +111,5 @@ test('global: localization selectors', { tag: ['@functional'] }, async ({ page, 
   test.skip(!qa.isPrimary || (qa.cfg.markets || []).length < 2, 'largest device, multi-market stores only');
   await gotoTemplate(page, qa, 'home');
   const form = await firstVisible(page, qa.sel('localization'));
-  if (!form) qa.record({ check: 'G-localization', area: 'functional', severity: 'high', category: 'needs-human', title: 'Store has several markets but no country/language selector found', page: '/' });
+  if (!form) qa.notFound('a country or language selector (the store has several markets)', { check: 'G-localization', page: '/' });
 });

@@ -134,8 +134,8 @@ function deepMerge(base, over) {
   return out;
 }
 
-/** Load a store config. Throws on validation errors. */
-export function loadStore(name, { scopes = SCOPES } = {}) {
+/** Load a store config. Throws on validation errors. themeId: theme to test in this run (--theme). */
+export function loadStore(name, { scopes = SCOPES, themeId = process.env.QA_THEME_ID } = {}) {
   const file = storePath(name);
   if (!fs.existsSync(file)) throw new Error(`Store config not found: stores/${name}.yml`);
   const parsed = yaml.load(fs.readFileSync(file, 'utf8'), { schema: yaml.JSON_SCHEMA });
@@ -148,6 +148,7 @@ export function loadStore(name, { scopes = SCOPES } = {}) {
   if (process.env.QA_OVERRIDE_PREVIEW_THEME_ID) cfg.preview_theme_id = process.env.QA_OVERRIDE_PREVIEW_THEME_ID;
   if (process.env.QA_OVERRIDE_LOCAL_THEME_PATH) cfg.local_theme_path = process.env.QA_OVERRIDE_LOCAL_THEME_PATH;
   if (process.env.QA_OVERRIDE_PREVIEW_THEME_ID || process.env.QA_OVERRIDE_DOMAIN) cfg.access = 'admin';
+  if (themeId) cfg.preview_theme_id = String(themeId); // before validation: the store file may have none
   if (cfg.local_theme_path) cfg.local_theme_path = path.resolve(ROOT, cfg.local_theme_path);
   const { errors, warnings } = validate(cfg, scopes);
   if (errors.length) {

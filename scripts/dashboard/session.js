@@ -12,23 +12,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { spawn, execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT, SCOPES, loadStore, storefrontUrl } from '../lib/config.js';
 import { registerDuplicate, writeJson, STATE_DIR } from '../lib/state.js';
 import { redact } from '../lib/redact.js';
 import { listThemes } from '../lib/shopify-cli.js';
 import { guard } from '../guard-theme.js';
-import { isBeacon } from '../lib/tracking.js';
+import { blockWrites } from '../lib/write-block.js';
 import { parseStoreLink, resolveCustomDomain, parseRepoUrl, parseBranch, slugFor, detectThemeType, isThemeDir, ensureStoreConfig } from '../lib/intake.js';
 import { startThemeDev } from '../lib/theme-dev.js';
-import { runClaude, extractJson } from '../lib/claude-headless.js';
+import { runClaude, extractJson, isUsageLimit } from '../lib/claude-headless.js';
 import { renderPdf } from '../pdf-report.js';
-import { SCORE_FORMULA } from '../lib/findings.js';
+import { SCORE_FORMULA, countFindings, isUncertain, problemKey } from '../lib/findings.js';
 import { designMethods } from './design-phase.js';
 import { recordHistory, fileUrl } from './ops.js';
 import { LiveStory } from './live.js';
 import { ghCredentialArgs } from '../lib/git-auth.js';
+import { spawnGroup, killTree, availableMb } from '../lib/procs.js';
 
 /**
  * Make CLI output readable in the dashboard log: drop ANSI codes, box-drawing and block
@@ -64,12 +65,20 @@ const DEVICE_VIEWPORT = { mobile: { width: 375, height: 812, isMobile: true, has
 const MAX_TRIAGE = 80; // individually triaged issues; repeated patterns are grouped
 const GROUP_MIN = 4;
 
+/** Which issues the AI looks at: what shoppers notice first, code warnings with what is left. */
+export function triageIds(individual, max = MAX_TRIAGE) {
+  const code = individual.filter((f) => f.area === 'code');
+  const rest = individual.filter((f) => f.area !== 'code');
+  return [...rest.slice(0, max - Math.min(10, code.length)), ...code].slice(0, max).map((f) => f.id);
+}
+
 const rel = (p) => (p ? path.relative(ROOT, p) : p);
 const stampNow = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
 // Diffs go to every browser on each update and into state.json: show at most 60 KB.
 const capDiff = (d) => (d && d.length > 60_000 ? `${d.slice(0, 60_000)}\n… (diff shortened; the full change is in the commit)` : d);
 const normTitle = (t) => String(t || '').replace(/\d+(\.\d+)?/g, '#').toLowerCase();
-const matchKey = (f) => [f.source, f.check, f.file || '', normTitle(f.title)].join('|');
+// Code findings are matched without their line (a fix moves lines); the rest by the key they were recorded with.
+const matchKey = (f) => problemKey(f) || (!f.file && f.key) || [f.source, f.check, f.file || '', normTitle(f.title)].join('|');
 const readJson = (f, fb = null) => {
   try {
     return JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -77,11 +86,23 @@ const readJson = (f, fb = null) => {
     return fb;
   }
 };
+/** Write JSON so a crash mid-write never leaves a half file: temp file, then rename. */
+const writeAtomic = (file, data) => {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data));
+  fs.renameSync(tmp, file);
+};
+const isDone = (p) => p && (p.status === 'done' || p.status === 'skipped');
+const FIX_FINAL = ['applied', 'no_change', 'failed', 'blocked'];
+// Everything needed to continue a session after the dashboard restarts (resume.json).
+const KEEP = ['id', 'input', 'status', 'error', 'phases', 'notes', 'items', 'fixes', 'files', 'pr', 'startedAt', 'slug', 'domain', 'repo', 'clone', 'cloneId', 'stamp', 'baseRef', 'baseCommit', 'branchName', 'scopes', 'liveThemeId', 'devTheme', 'run1', 'run2', 'retestScopes', 'fixStart', 'fixEnd', 'engineDirs', 'finalScores', 'resumes', 'autoResumes', 'interruptedAt', 'interruptedFrom', 'checkMinutes'];
+const AUTO_RESUME_MAX = 3; // automatic restarts in the same step before waiting for a person
+const AUTO_RESUME_WITHIN = 12 * 3600_000; // an older interruption waits for a person
 
 export class Session extends EventEmitter {
-  constructor(input) {
+  constructor(input, id = null) {
     super();
-    this.id = `s-${stampNow()}`;
+    this.id = id || `s-${stampNow()}`;
     this.input = input;
     this.status = 'running'; // running | awaiting_approval | fixing | done | error | stopped
     this.error = null;
@@ -98,8 +119,127 @@ export class Session extends EventEmitter {
     this.startedAt = new Date().toISOString();
     this.abort = new AbortController();
     this.children = new Set();
+    this.engineDirs = {}; // phase key -> engine run dir, known as soon as the engine starts (for resume)
+    this.resumes = []; // { at, from, how } each time the run continued after an interruption
+    this.autoResumes = 0;
     this.dir = path.join(STATE_DIR, 'sessions', this.id);
     fs.mkdirSync(path.join(this.dir, 'patches'), { recursive: true });
+  }
+
+  // ---------- checkpoint + resume ----------
+  /** Saved on every change (debounced) and at once on phase changes: resume.json is the run's memory. */
+  saveNow() {
+    try {
+      const data = Object.fromEntries(KEEP.map((k) => [k, this[k]]));
+      data.v = 1;
+      data.log = this.log.slice(-200);
+      data.design = { ...this.design, activity: '' };
+      data.previews = Object.fromEntries(Object.entries(this.previews).filter(([, v]) => v.status !== 'working'));
+      data.savedAt = new Date().toISOString();
+      writeAtomic(path.join(this.dir, 'resume.json'), data);
+      this.savedAt = data.savedAt;
+    } catch {
+      /* best effort: the next change tries again */
+    }
+  }
+
+  /** A session from its resume.json, as it was when the dashboard stopped. null if unreadable. */
+  static load(id) {
+    if (!/^s-\d{14}$/.test(String(id))) return null;
+    const dir = path.join(STATE_DIR, 'sessions', id);
+    const data = readJson(path.join(dir, 'resume.json'));
+    if (!data || data.v !== 1 || data.id !== id) return null;
+    const s = new Session(data.input, id);
+    for (const k of KEEP) if (data[k] !== undefined) s[k] = data[k];
+    s.log = Array.isArray(data.log) ? data.log : [];
+    s.design = { ...s.design, ...(data.design || {}) };
+    s.previews = data.previews || {};
+    s.engineDirs = s.engineDirs || {};
+    s.resumes = s.resumes || [];
+    s.savedAt = data.savedAt;
+    // Work that was in flight when the dashboard stopped did not finish.
+    if (['running', 'fixing'].includes(s.status)) {
+      s.interruptedFrom = s.status;
+      s.interruptedAt = s.interruptedAt || data.savedAt;
+      s.status = 'interrupted';
+    }
+    if (s.pr?.state === 'working') s.pr = { state: 'error', error: 'Interrupted while sending. Press the button again.', by: s.pr.by };
+    if (s.design?.status === 'fetching') s.design.status = 'none';
+    try {
+      s.cfg = s.slug ? loadStore(s.slug, { scopes: [] }) : null;
+      if (s.cfg) Object.assign(s.cfg, { domain: s.domain, local_theme_path: s.clone, access: 'admin', ...(s.devTheme ? { preview_theme_id: s.devTheme.id } : {}) });
+    } catch {
+      s.cfg = null;
+    }
+    if (s.run1) s.report1 = readJson(path.join(s.run1, 'report.json'));
+    const v = readJson(path.join(dir, 'views.json'));
+    if (v) Object.assign(s, { views1: v.views, groups1: v.groups, report1: s.report1 ? { ...s.report1, counts: v.counts } : s.report1 });
+    if (s.run2) s.report2 = readJson(path.join(s.run2, 'report.json'));
+    return s;
+  }
+
+  /** The newest session with a resume.json (the one to show after a restart), or null. */
+  static latest() {
+    const root = path.join(STATE_DIR, 'sessions');
+    let ids = [];
+    try {
+      ids = fs.readdirSync(root).filter((d) => /^s-\d{14}$/.test(d)).sort().reverse();
+    } catch {
+      return null;
+    }
+    for (const id of ids.slice(0, 5)) {
+      if (!fs.existsSync(path.join(root, id, 'resume.json'))) continue;
+      return Session.load(id);
+    }
+    return null;
+  }
+
+  /** First step that has not finished: where a resumed run continues. */
+  resumePoint() {
+    return this.phases.find((p) => !isDone(p) && !(p.key === 'design' && p.status === 'error')) || null;
+  }
+
+  /** Can this run continue where it stopped? (The downloaded theme must still be there.) */
+  canResume() {
+    return ['interrupted', 'error', 'stopped'].includes(this.status) && !!this.resumePoint() && (!isDone(this.phase('setup')) || (!!this.clone && fs.existsSync(path.join(this.clone, '.git'))));
+  }
+
+  /** Should the dashboard continue this run by itself right after it starts? */
+  autoResumeOk() {
+    return this.status === 'interrupted' && this.autoResumes < AUTO_RESUME_MAX && Date.now() - Date.parse(this.interruptedAt || this.savedAt || 0) < AUTO_RESUME_WITHIN;
+  }
+
+  /** Continue from the first unfinished step. Finished steps are kept, not run again. */
+  resume(how = 'user') {
+    if (!this.canResume()) throw new Error('This run cannot continue. Start a new checkup.');
+    const from = this.resumePoint();
+    if (how === 'auto') this.autoResumes++;
+    else this.autoResumes = 0;
+    this.resumes.push({ at: new Date().toISOString(), from: from.key, how, after: this.status });
+    this.abort = new AbortController();
+    this.error = null;
+    // The step that was cut off (or failed) starts again; finished steps stay finished.
+    for (const p of this.phases) if (p.status === 'running' || p.status === 'error') Object.assign(p, p.key === 'design' && p.status === 'error' ? {} : { status: 'pending', progress: 0, detail: '' });
+    const fixingNow = isDone(this.phase('approval')) && !isDone(this.phase('fix'));
+    this.status = fixingNow ? 'fixing' : 'running';
+    this.interruptedAt = null;
+    this.say(`Continuing from "${from.label}" (${how === 'auto' ? 'automatically, after a restart' : 'you pressed Continue'}). Finished steps are kept.`);
+    this.saveNow();
+    this.changed();
+    this.pipeline();
+  }
+
+  /** The dashboard is shutting down (Ctrl+C, window closed): stop the work but keep it resumable. */
+  async pause() {
+    if (!['running', 'fixing'].includes(this.status)) return;
+    this.pausing = true;
+    this.interruptedFrom = this.status;
+    this.interruptedAt = new Date().toISOString();
+    this.abort.abort();
+    for (const c of this.children) killTree(c);
+    await this.stopDev().catch(() => {});
+    this.say('The dashboard was closed. The run is paused and continues from this step when Narad starts again.');
+    this.saveNow();
   }
 
   // ---------- state + events ----------
@@ -107,7 +247,13 @@ export class Session extends EventEmitter {
     return this.phases.find((p) => p.key === key);
   }
   setPhase(key, patch) {
-    Object.assign(this.phase(key), patch);
+    const p = this.phase(key);
+    const was = p.status;
+    Object.assign(p, patch);
+    if (patch.status && patch.status !== was) {
+      if (patch.status === 'done') this.autoResumes = 0; // progress made: a later crash may auto-resume again
+      this.saveNow();
+    }
     this.changed();
   }
   say(text) {
@@ -132,6 +278,7 @@ export class Session extends EventEmitter {
       } catch {
         /* best effort */
       }
+      this.saveNow();
     }, 120);
   }
   snapshot() {
@@ -162,7 +309,17 @@ export class Session extends EventEmitter {
       scores: this.report1?.scores || null,
       scoresAfter: this.finalScores || null,
       counts: this.report1?.counts || null,
-      notes: this.notes,
+      notes: [...new Set([...this.notes, ...(this.report1?.setup_notes || []), ...(this.report1?.discovery_notes || [])])],
+      notTested: (this.report1?.not_tested || []).slice(0, 40).map((n) => ({ test: n.test, reason: redact(String(n.reason || '')).slice(0, 200) })),
+      resumable: this.canResume(),
+      resumeFrom: this.canResume() ? this.resumePoint()?.label : null,
+      resumes: this.resumes.slice(-5),
+      interruptedAt: this.interruptedAt || null,
+      interruptedFrom: this.interruptedFrom || null,
+      autoResumeOk: this.status === 'interrupted' ? this.autoResumeOk() : null,
+      savedAt: this.savedAt || null,
+      memoryMb: this.memoryMb || null,
+      workers: this.workers || null,
       design: this.designSnapshot(),
       files: Object.fromEntries(Object.entries(this.files).map(([k, v]) => [k, `/files/${encodeURIComponent(rel(v))}`])),
     };
@@ -226,7 +383,16 @@ export class Session extends EventEmitter {
     return out;
   }
   engineEnv() {
-    return { ...process.env, QA_OVERRIDE_DOMAIN: this.domain, QA_OVERRIDE_PREVIEW_THEME_ID: this.devTheme?.id || '', QA_OVERRIDE_LOCAL_THEME_PATH: this.clone };
+    const env = { ...process.env, QA_OVERRIDE_DOMAIN: this.domain, QA_OVERRIDE_PREVIEW_THEME_ID: this.devTheme?.id || '', QA_OVERRIDE_LOCAL_THEME_PATH: this.clone };
+    // Each browser worker takes ~400–700 MB. Low memory: fewer workers, so the PC does not
+    // start killing processes (that is what stopped runs half way before).
+    this.memoryMb = availableMb();
+    if (!process.env.QA_WORKERS) {
+      this.workers = this.memoryMb < 2500 ? 1 : this.memoryMb < 5000 ? 2 : 4;
+      env.QA_WORKERS = String(this.workers);
+      if (this.workers < 4) this.say(`Memory is low (${(this.memoryMb / 1024).toFixed(1)} GB free): browser tests run ${this.workers} at a time. Closing other apps makes this faster.`);
+    }
+    return env;
   }
   check() {
     if (this.abort.signal.aborted) throw new Error('stopped');
@@ -241,7 +407,7 @@ export class Session extends EventEmitter {
     return { QA_READ_ROOTS: read, ...(edit ? { QA_EDIT_ROOT: this.clone } : {}) };
   }
   spawnTracked(cmd, args, opts) {
-    const child = spawn(cmd, args, opts);
+    const child = spawnGroup(cmd, args, opts, `${cmd} ${args[0] || ''}`.trim());
     this.children.add(child);
     child.on('close', () => this.children.delete(child));
     return child;
@@ -267,7 +433,7 @@ export class Session extends EventEmitter {
   }
 
   fail(e) {
-    if (this.status === 'stopped') return;
+    if (this.status === 'stopped' || this.pausing) return; // a pause keeps the run resumable
     this.status = 'error';
     this.error = redact(e.message || String(e)).slice(0, 600);
     this.act('');
@@ -277,39 +443,102 @@ export class Session extends EventEmitter {
     this.stopDev().catch(() => {});
   }
 
-  // ---------- pipeline part 1 ----------
-  async start() {
+  // ---------- pipeline ----------
+  start() {
+    this.saveNow();
+    return this.pipeline();
+  }
+
+  /**
+   * The whole run. Every step checks whether it already finished (a resumed run), so this
+   * runs both a new session and one that continues after a restart, a stop or an error.
+   */
+  async pipeline() {
+    const P = (k) => this.phase(k);
     try {
-      await this.run(() => this.setup(), 'setup');
-      // Designs are read in the background while theme dev starts and the scan runs.
-      this.designFetch = this.fetchDesigns().catch((e) => this.notes.push(`Design fetch failed: ${redact(e.message)}`));
-      await this.run(() => this.checkAuth(), 'auth');
-      await this.run(() => this.startDev(), 'devserver');
-      this.run1 = await this.run(() => this.runEngine(this.scopes, 'scan'), 'scan');
-      this.report1 = readJson(path.join(this.run1, 'report.json'));
-      if (!this.report1) throw new Error('engine produced no report.json');
-      try {
-        await this.designPhase();
-      } catch (e) {
-        if (this.abort.signal.aborted) throw e;
-        this.notes.push(`Design comparison did not complete: ${redact(e.message)}`);
-        this.setPhase('design', { status: 'error', detail: redact(e.message).slice(0, 200), ended: Date.now() });
+      await this._chain; // a fix preview still editing the clone finishes before the clone is touched
+      if (!isDone(P('setup'))) await this.run(() => this.setup(), 'setup');
+      else if (!this.opened) this.reopenClone();
+      // Designs are read in the background while the preview starts and the scan runs.
+      const d = this.design;
+      this.designFetch = d.links.length && d.status === 'none' && !isDone(P('design')) && P('design').status !== 'error' ? this.fetchDesigns().catch((e) => this.notes.push(`Design fetch failed: ${redact(e.message)}`)) : Promise.resolve();
+
+      if (!isDone(P('scan'))) {
+        await this.ensureDev();
+        this.run1 = await this.run(() => this.engineRetry(this.scopes, 'scan'), 'scan');
       }
-      await this.triagePhase();
-      await this.run(() => this.initialReport(), 'report');
-      this.setStatus('awaiting_approval');
-      this.setPhase('approval', { status: 'running', progress: 50, detail: 'Select the bugs to fix' });
-      this.act('');
-      this.say('Bug report ready. Waiting for your review.');
+      this.report1 = this.report1 || readJson(path.join(this.run1, 'report.json'));
+      if (!this.report1) throw new Error('engine produced no report.json');
+
+      if (!isDone(P('design')) && P('design').status !== 'error') {
+        try {
+          if (d.links.length) await this.ensureDev();
+          await this.designPhase();
+        } catch (e) {
+          if (this.abort.signal.aborted) throw e;
+          this.notes.push(`Design comparison did not complete: ${redact(e.message)}`);
+          this.setPhase('design', { status: 'error', detail: redact(e.message).slice(0, 200), ended: Date.now() });
+        }
+      }
+
+      if (!isDone(P('triage'))) {
+        const kept = readJson(path.join(this.run1, 'triage.json'));
+        if (kept && Array.isArray(kept.issues)) {
+          this.triage = kept;
+          this.setPhase('triage', { status: 'done', progress: 100, detail: `${kept.issues.length} confirmed (kept from the earlier attempt)` });
+        } else await this.triagePhase();
+      } else this.triage = this.triage ?? readJson(path.join(this.run1, 'triage.json'));
+
+      if (!isDone(P('report')) || !this.views1) await this.run(() => this.initialReport(), 'report');
+
+      if (!isDone(P('approval'))) {
+        // Nothing runs while the person reviews.
+        this.status = 'awaiting_approval';
+        this.setPhase('approval', { status: 'running', progress: 50, detail: 'Select the bugs to fix' });
+        this.act('');
+        this.say('Bug report ready. Waiting for your review.');
+        return;
+      }
+
+      if (!isDone(P('fix'))) {
+        this.status = 'fixing';
+        await this.fixLoop();
+      }
+      await this.finishRun();
     } catch (e) {
       this.fail(e);
     }
+  }
+
+  /** Resumed run: the clone from the first attempt is used again (never downloaded twice). */
+  reopenClone() {
+    if (!this.clone || !fs.existsSync(path.join(this.clone, '.git'))) throw new Error(`The downloaded theme (${rel(this.clone)}) is gone, so this run cannot continue. Start a new checkup.`);
+    const cur = this.git('rev-parse', '--abbrev-ref', 'HEAD');
+    if (cur !== this.branchName) this.git('checkout', '-q', this.branchName);
+    // Half-written changes from the cut-off step go to a git stash (never deleted).
+    this.restoreClean('resume');
+    if (!this.cfg) {
+      this.cfg = loadStore(this.slug, { scopes: [] });
+      Object.assign(this.cfg, { domain: this.domain, local_theme_path: this.clone, access: 'admin' });
+    }
+    if (this.devTheme) this.cfg.preview_theme_id = this.devTheme.id;
+    this.opened = true;
+  }
+
+  /** The preview (theme dev) must be running and guarded before anything visits the store. */
+  async ensureDev() {
+    if (this.dev && !this.dev.exited) return;
+    if (!this.liveThemeId || !isDone(this.phase('auth'))) await this.run(() => this.checkAuth(), 'auth');
+    const again = !!this.devTheme;
+    await this.run(() => this.startDev(again), 'devserver');
+    this.devStartedAt = Date.now();
   }
 
   async setup() {
     const repo = parseRepoUrl(this.input.repo);
     const branch = parseBranch(this.input.branch);
     let store = parseStoreLink(this.input.store);
+    const { linkTheme } = store;
     if (store.customDomain) {
       this.say(`Looking up the .myshopify.com domain for ${store.customDomain}`);
       store = await resolveCustomDomain(store.customDomain);
@@ -319,9 +548,11 @@ export class Session extends EventEmitter {
     this.slug = this.input.config && /^[a-z0-9][a-z0-9-]*$/.test(this.input.config) ? this.input.config : slugFor(store.handle);
     this.domain = store.domain;
     this.repo = repo.url;
+    if (linkTheme) this.notes.push(`The link you pasted shows theme ${linkTheme}. This checkup tests the code from GitHub in its own private preview, not theme ${linkTheme}. If that theme was changed in the Shopify editor, those changes are not tested here.`);
 
     const stamp = stampNow();
     const cloneId = `clone-${stamp}`;
+    Object.assign(this, { stamp, cloneId });
     this.clone = path.join(ROOT, 'work', this.slug, cloneId);
     fs.mkdirSync(path.dirname(this.clone), { recursive: true });
     this.say(`Cloning ${repo.url}${branch ? ` (${branch})` : ''}`);
@@ -373,6 +604,7 @@ export class Session extends EventEmitter {
     if (conf.created) this.say(`Created ${conf.file} (theme_type ${themeType}). Review it later for pages, apps and markets.`);
     this.cfg = loadStore(this.slug, { scopes: [] });
     Object.assign(this.cfg, { domain: this.domain, local_theme_path: this.clone, access: 'admin' });
+    this.opened = true;
     this.say(`Clone ready at ${rel(this.clone)} on branch ${this.branchName} (base ${this.baseRef} @ ${this.baseCommit})`);
     this.parseDesigns();
   }
@@ -390,14 +622,15 @@ export class Session extends EventEmitter {
     this.setPhase('auth', { detail: `${themes.length} themes visible${live ? `, live theme ${live.id} will not be touched` : ''}` });
   }
 
-  async startDev() {
+  async startDev(again = false) {
     // A shopify.theme.toml in the client repo may define a default environment with a theme
     // id or live flags. The CLI would upload to that theme before our guard can check it.
     const toml = path.join(this.clone, 'shopify.theme.toml');
     if (fs.existsSync(toml) && /\[environments\.default\][^[]*\b(theme|live|allow[-_]live|store)\s*=/i.test(fs.readFileSync(toml, 'utf8'))) {
       throw new Error('The repo has a shopify.theme.toml with a default environment (theme or store set). Remove that environment or rename it, so the CLI can only use its own development theme.');
     }
-    this.say('Starting shopify theme dev (uploads the clone to your development theme; first upload can take a few minutes)');
+    if (again) this.say('Starting the preview upload again (it stopped with the dashboard). Only changed files are uploaded.');
+    else this.say('Starting shopify theme dev (uploads the clone to your development theme; first upload can take a few minutes)');
     let synced = 0;
     this.dev = startThemeDev(this.cfg, {
       dir: this.clone,
@@ -430,11 +663,32 @@ export class Session extends EventEmitter {
     this.setPhase('devserver', { detail: `Development theme ${r.themeId} (${g.theme.role})` });
   }
 
+  /**
+   * The engine, tried once more when Shopify did not answer the guard's theme-role check
+   * (CLI login or network hiccup). The guard still runs on the retry; nothing is skipped.
+   */
+  async engineRetry(scopes, key) {
+    try {
+      return await this.runEngine(scopes, key, this.engineDirs[key]);
+    } catch (e) {
+      if (this.abort.signal.aborted || !/could not verify theme role/i.test(e.message)) throw e;
+      this.say('Shopify did not answer the theme check (login or network hiccup). Trying once more in 20 seconds; finished parts are kept.');
+      this.setPhase(key, { detail: 'Shopify did not answer: trying again in 20 s' });
+      await new Promise((r) => setTimeout(r, 20_000));
+      this.check();
+      return this.runEngine(scopes, key, this.engineDirs[key]);
+    }
+  }
+
   /** Runs scripts/run-qa.js for the dev theme and reports progress from its log files. */
-  runEngine(scopes, phaseKey) {
+  runEngine(scopes, phaseKey, resumeDir = null) {
     this.check();
     const args = ['scripts/run-qa.js', '--store', this.slug, '--theme', this.devTheme.id, '--scope', scopes.join(',')];
     if (this.input.devices?.length) args.push('--devices', this.input.devices.join(','));
+    if (resumeDir && fs.existsSync(path.join(resumeDir, 'run.json'))) {
+      args.push('--resume', rel(resumeDir));
+      this.say('Continuing the interrupted check: finished parts are kept.');
+    }
     this.say(`Engine: node ${args.join(' ')}`);
     const hasBrowser = scopes.some((s) => s !== 'code' && s !== 'security' && s !== 'speed');
     const hasSpeed = scopes.includes('speed');
@@ -487,7 +741,12 @@ export class Session extends EventEmitter {
         for (const line of String(d).split('\n')) {
           if (!line.trim()) continue;
           const m = line.match(/^Run \S+ → (.+)$/);
-          if (m) runDir = path.join(ROOT, m[1].trim());
+          if (m) {
+            runDir = path.join(ROOT, m[1].trim());
+            this.engineDirs = { ...this.engineDirs, [phaseKey]: runDir };
+            this.saveNow();
+          }
+          if (/^\s+\S+: kept from the interrupted attempt/.test(line) || /^Resuming:/.test(line)) this.say(line.trim());
           if (/^\s+speed \S+\/\S+:/.test(line)) speedDone++;
           if (/^\s+(security scan|code review|theme check|playwright|speed)/.test(line) || /^(Scores|Issues|BLOCKED|OK:)/.test(line)) this.say(line.trim());
           if (/^\s+speed /.test(line)) {
@@ -511,6 +770,8 @@ export class Session extends EventEmitter {
         if ((code !== 0 && code !== 3) || !runDir) return reject(new Error(`engine failed (exit ${code}): ${redact(out).trim().split('\n').slice(-4).join(' | ')}`));
         const steps = readJson(path.join(runDir, 'run.json'), {}).steps || {};
         for (const [k, v] of Object.entries(steps)) if (v.status !== 'ok') this.notes.push(`Engine step "${k}" did not complete: ${v.error || v.status}. Its checks are not run, not passed.`);
+        const refused = new Set((readJson(path.join(runDir, 'report.json'), {}).not_tested || []).map((n) => n.test));
+        if (refused.size) this.notes.push(`Shopify refused some requests, so these were not fully tested: ${[...refused].slice(0, 8).join('; ')}${refused.size > 8 ? `; and ${refused.size - 8} more` : ''}. Not run is not passed.`);
         resolve(runDir);
       });
     });
@@ -520,7 +781,7 @@ export class Session extends EventEmitter {
   async triagePhase() {
     const issues = this.report1.issues || [];
     const { individual } = this.partition(issues);
-    const ids = individual.slice(0, MAX_TRIAGE).map((f) => f.id);
+    const ids = triageIds(individual);
     if (this.input.triage === false || !ids.length) {
       this.setPhase('triage', { status: 'skipped', progress: 100, detail: ids.length ? 'Skipped: engine hints used' : 'No issues to triage' });
       this.triage = null;
@@ -606,7 +867,8 @@ export class Session extends EventEmitter {
       const v = {
         ...f,
         severity: SEVS.includes(x.severity) ? x.severity : f.severity,
-        category: CATS.includes(x.category) ? x.category : f.category,
+        // Seen once and gone on the repeat stays "unstable", whatever the AI says.
+        category: f.certainty !== 'unstable' && CATS.includes(x.category) ? x.category : f.category,
         title: x.title ? String(x.title) : f.title,
         pages: strList(x.pages) || f.pages,
         devices: devs?.length ? devs : f.devices,
@@ -650,7 +912,7 @@ export class Session extends EventEmitter {
         return { plain: pl.title, impact: pl.impact };
       })(),
     }));
-    const needsHuman = [...views.filter((v) => v.category === 'needs-human').map((v) => ({ id: v.id, text: v.title })), ...(triage?.needs_human || []).map((n) => ({ id: n.id, text: n.question }))];
+    const needsHuman = [...views.filter(isUncertain).map((v) => ({ id: v.id, text: v.title })), ...(triage?.needs_human || []).map((n) => ({ id: n.id, text: n.question }))];
     return { views, groups, needsHuman };
   }
 
@@ -683,13 +945,13 @@ export class Session extends EventEmitter {
     const { views, groups, needsHuman } = this.buildViews(this.report1, this.run1, this.triage);
     this.views1 = views;
     this.groups1 = groups;
-    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
-    for (const v of views) counts[v.severity]++;
-    for (const g of groups) for (const f of g.memberIssues) counts[f.severity]++;
+    const counts = countFindings([...views, ...groups.flatMap((g) => g.memberIssues)]);
     this.report1.counts = counts;
+    // Saved once: a resumed run uses these (the clone changes after fixes, so they are not rebuilt).
+    writeAtomic(path.join(this.dir, 'views.json'), { views, groups, counts });
     this.items = [
-      ...views.map((v) => ({ id: v.id, kind: 'issue', plain: v.plain, impact: v.impact, pageShot: this.pageShot(v.pages?.[0], v.devices?.[0]), title: v.title, severity: v.severity, category: v.category, area: v.area, fix_type: v.fix_type, cause: v.cause, fix: v.fix, pages: v.pages, devices: v.devices, screenshot: v.screenshotAbs ? `/files/${encodeURIComponent(rel(v.screenshotAbs))}` : null, triaged: v.triaged, excerpt: v.excerpt })),
-      ...groups.map((g) => ({ id: g.id, kind: 'group', plain: g.plain, impact: g.impact, pageShot: this.pageShot(g.memberIssues[0]?.pages?.[0] || g.memberIssues[0]?.page, g.memberIssues[0]?.device), title: g.title, severity: g.severity, category: g.category, area: g.area, fix_type: g.fix_type, cause: g.examples.join(', '), fix: g.fix, count: g.count, members: g.members })),
+      ...views.map((v) => ({ id: v.id, kind: 'issue', plain: v.plain, impact: v.impact, pageShot: this.pageShot(v.pages?.[0], v.devices?.[0]), title: v.title, severity: v.severity, category: v.category, area: v.area, fix_type: v.fix_type, unsure: isUncertain(v), certainty: v.certainty, steps: v.steps ? [].concat(v.steps).map(String).slice(0, 12) : null, expected: v.expected, actual: v.actual, cause: v.cause, fix: v.fix, pages: v.pages, devices: v.devices, screenshot: v.screenshotAbs ? `/files/${encodeURIComponent(rel(v.screenshotAbs))}` : null, triaged: v.triaged, excerpt: v.excerpt })),
+      ...groups.map((g) => ({ id: g.id, kind: 'group', plain: g.plain, impact: g.impact, pageShot: this.pageShot(g.memberIssues[0]?.pages?.[0] || g.memberIssues[0]?.page, g.memberIssues[0]?.device), title: g.title, severity: g.severity, category: g.category, area: g.area, fix_type: g.fix_type, unsure: g.memberIssues.every(isUncertain), cause: g.examples.join(', '), fix: g.fix, count: g.count, members: g.members })),
     ];
     const untriaged = views.filter((v) => !v.triaged).length;
     const triageNote = this.triage ? `AI triage confirmed ${views.filter((v) => v.triaged).length} issues; ${(this.triage.dropped || []).length} false positives dropped.${untriaged ? ` ${untriaged} lower-priority issues use engine hints (not triaged).` : ''}` : null;
@@ -710,6 +972,7 @@ export class Session extends EventEmitter {
     await renderPdf(model, out);
     this.files.bugReport = out;
     this.files.bugReportHtml = out.replace(/\.pdf$/, '.html');
+    if (!this.resumes.length) this.checkMinutes = Math.max(1, Math.round((Date.now() - Date.parse(this.startedAt)) / 60_000));
     this.say(`Bug report: ${rel(out)}`);
   }
 
@@ -841,13 +1104,11 @@ export class Session extends EventEmitter {
     if (this.status !== 'awaiting_approval') throw new Error('Not waiting for your review');
     const chosen = this.items.filter((i) => ids.includes(i.id) && i.fix_type !== 'none');
     if (!chosen.length) throw new Error('Select at least one problem to fix, or choose "Finish without fixing"');
-    this.setPhase('approval', { status: 'done', progress: 100, detail: `${chosen.length} approved${user ? ` by ${user}` : ''}` });
-    this.setStatus('fixing');
     this.fixes = chosen.map((i) => this.fixFor(i));
     this.fixStart = Date.now();
-    this.fixLoop()
-      .then(() => this.finishRun())
-      .catch((e) => this.fail(e));
+    this.setPhase('approval', { status: 'done', progress: 100, detail: `${chosen.length} approved${user ? ` by ${user}` : ''}` });
+    this.setStatus('fixing');
+    this.pipeline();
   }
 
   skipFixes(user) {
@@ -859,13 +1120,37 @@ export class Session extends EventEmitter {
     this.stopDev().catch(() => {});
   }
 
+  /** A fix whose commit landed just before the dashboard stopped (its status was not saved yet). */
+  findFixCommit(fx) {
+    const subject = `fix(qa): ${fx.ids.slice(0, 5).join(', ')}`;
+    try {
+      const line = this.git('log', '--format=%h%x09%s', `${this.baseCommit}..HEAD`)
+        .split('\n')
+        .find((l) => l.split('\t')[1]?.startsWith(subject));
+      return line ? line.split('\t')[0] : null;
+    } catch {
+      return null;
+    }
+  }
+
   async fixLoop() {
     await this._chain; // previews still running finish first
-    this.setPhase('fix', { status: 'running', progress: 1, started: Date.now() });
+    const before = this.fixes.filter((f) => FIX_FINAL.includes(f.status)).length;
+    this.setPhase('fix', { status: 'running', progress: Math.round((before / this.fixes.length) * 100), started: this.phase('fix').started || Date.now(), detail: before ? `${before} of ${this.fixes.length} already done` : '' });
     for (let i = 0; i < this.fixes.length; i++) {
       this.check();
       const fx = this.fixes[i];
+      if (FIX_FINAL.includes(fx.status)) continue; // done before an interruption
+      if (fx.status === 'working') {
+        const c = this.findFixCommit(fx);
+        if (c) {
+          Object.assign(fx, { status: 'applied', commit: c, files: this.git('diff-tree', '--no-commit-id', '--name-only', '-r', c).split('\n').filter(Boolean), diff: redact(this.git('show', '--no-color', '--format=', c)) });
+          this.say(`${fx.title.slice(0, 60)}: applied (saved just before the interruption)`);
+          continue;
+        }
+      }
       fx.status = 'working';
+      this.saveNow();
       this.setPhase('fix', { progress: Math.round((i / this.fixes.length) * 100), detail: `Fixing ${i + 1} of ${this.fixes.length}: ${fx.title.slice(0, 80)}` });
       try {
         const pre = this.previews[fx.key];
@@ -875,6 +1160,12 @@ export class Session extends EventEmitter {
         else fx.status = r.status;
       } catch (e) {
         if (this.abort.signal.aborted) throw e;
+        if (isUsageLimit(e.message)) {
+          // Every next fix would fail the same way: stop here, so "Continue" does this one and the rest later.
+          fx.status = 'queued';
+          this.restoreClean(`limit-${fx.key}`);
+          throw new Error(`Claude usage limit: ${redact(e.message).slice(0, 200)}`);
+        }
         fx.status = 'failed';
         fx.note = redact(e.message).slice(0, 300);
         this.restoreClean(`failed-${fx.key}`);
@@ -883,6 +1174,7 @@ export class Session extends EventEmitter {
       this.changed();
     }
     this.act('');
+    this.fixEnd = Date.now();
     this.setPhase('fix', { status: 'done', progress: 100, ended: Date.now(), detail: this.fixSummary() });
   }
 
@@ -902,14 +1194,19 @@ export class Session extends EventEmitter {
   async finishRun() {
     this.setStatus('running');
     this.changed();
-    try {
+    {
       const applied = this.fixes.filter((f) => f.status === 'applied');
-      if (applied.length) {
+      if (isDone(this.phase('retest'))) {
+        // finished before an interruption: its results are used as they are
+      } else if (applied.length) {
         await this.run(async () => {
           const files = [...new Set(applied.flatMap((f) => f.files))];
           this.setPhase('retest', { progress: 2, detail: `Waiting for the preview to receive ${files.length} changed file(s)` });
+          // A preview started after the fixes (resumed run): its first upload already sent them.
+          const fresh = !this.dev || !!this.dev.exited;
+          if (fresh) await this.ensureDev();
           if (this.dev?.exited) throw new Error(`The theme dev server stopped (exit ${this.dev.exited.code}), so the fixes never reached the preview. Re-test not run.`);
-          const sync = await this.dev.waitForSync(files, { since: this.fixStart });
+          const sync = fresh || this.devStartedAt > (this.fixEnd || 0) ? { ok: true, missing: [] } : await this.dev.waitForSync(files, { since: this.fixStart });
           if (!sync.ok) this.notes.push(`theme dev did not confirm the upload of: ${sync.missing.join(', ')}. Browser re-test results for these files may be stale.`);
           const areas = new Set(applied.map((f) => f.area).filter((a) => this.scopes.includes(a)));
           areas.add('code');
@@ -918,21 +1215,23 @@ export class Session extends EventEmitter {
           const designCompare = this.design.status === 'confirmed';
           if (designCompare) areas.delete('design'); // re-checked by the design compare below, not by baselines
           this.retestScopes = SCOPES.filter((s) => areas.has(s));
-          this.run2 = await this.runEngine(this.retestScopes, 'retest');
+          this.run2 = await this.engineRetry(this.retestScopes, 'retest');
+          // A resumed re-test may already hold design findings from the cut-off attempt.
+          const dj = path.join(this.run2, 'raw', 'findings', 'design.jsonl');
+          if (designCompare && fs.existsSync(dj)) fs.renameSync(dj, `${dj}.stale-${Date.now()}`);
           this.report2 = readJson(path.join(this.run2, 'report.json'));
           if (designCompare && (await this.designRetest())) this.retestScopes.push('design');
         }, 'retest');
       } else {
         this.setPhase('retest', { status: 'skipped', progress: 100, detail: 'No fix was applied' });
       }
+      if (this.run2 && !this.report2) this.report2 = readJson(path.join(this.run2, 'report.json'));
       await this.run(() => this.finalReport(), 'final');
       this.setStatus('done');
       this.act('');
       this.say(`Done. Fixes are on local branch ${this.branchName}. Nothing was pushed.`);
       this.recordHistory();
       this.stopDev().catch(() => {});
-    } catch (e) {
-      this.fail(e);
     }
   }
 
@@ -1002,6 +1301,9 @@ export class Session extends EventEmitter {
         designs: this.input.designs || '',
         config: this.input.config || '',
         branchIn: this.input.branch || '',
+        scopes: this.scopes,
+        devices: this.input.devices || [],
+        checkMinutes: this.checkMinutes || null,
         domain: this.domain || null,
         status: this.status,
         error: this.error,
@@ -1030,9 +1332,9 @@ export class Session extends EventEmitter {
     const browser = await chromium.launch();
     try {
       const state = path.join(STATE_DIR, 'auth', `${this.slug}.json`);
-      const ctx = await browser.newContext({ viewport: { width, height }, ...rest, ...(fs.existsSync(state) ? { storageState: state } : {}) });
-      // QA visits never reach the client's analytics.
-      if (this.cfg.tracking_beacons !== 'allow') await ctx.route('**/*', (r) => (isBeacon(r.request().url()) ? r.abort('blockedbyclient') : r.continue()));
+      const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', ...rest, ...(fs.existsSync(state) ? { storageState: state } : {}) });
+      // QA visits never reach the client's analytics and never write to the store.
+      await blockWrites(ctx, this.cfg, { runDir, source: 'after-shot' });
       const p = await ctx.newPage();
       await p.goto(storefrontUrl(this.cfg, page), { waitUntil: 'domcontentloaded', timeout: 45_000 });
       await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
@@ -1050,6 +1352,8 @@ export class Session extends EventEmitter {
     const afterKeys = new Map();
     for (const f of after?.issues || []) afterKeys.set(matchKey(f), f);
     const retested = new Set(this.retestScopes || []);
+    // A check the store refused in the re-test proves nothing: gone from the list is not fixed.
+    const refusedTests = new Set((after?.not_tested || []).map((n) => n.test));
     const byId = new Map([...this.views1, ...this.groups1.flatMap((g) => g.memberIssues)].map((v) => [v.id, v]));
     const fixedIds = new Set();
     const fixCards = [];
@@ -1065,7 +1369,7 @@ export class Session extends EventEmitter {
         const res = members.map((m) => {
           const d = this.designOutcome(m);
           if (d) return { m, tested: d.tested, fixed: d.fixed, d };
-          return { m, tested: !!after && retested.has(m.area), fixed: !afterKeys.has(matchKey(m)) };
+          return { m, tested: !!after && retested.has(m.area) && !refusedTests.has(m.test), fixed: !afterKeys.has(matchKey(m)) };
         });
         const tested = res.length && res.every((x) => x.tested);
         const remaining = res.filter((x) => !x.fixed);
@@ -1078,12 +1382,12 @@ export class Session extends EventEmitter {
           card.outcome = 'fixed';
           for (const m of members) fixedIds.add(m.id);
         }
-        const dres = res.find((x) => x.d?.tested);
+        const dres = res.find((x) => x.d?.tested && x.d.note);
         if (dres) {
           card.beforeShot = dres.d.beforeShot;
           card.afterShot = dres.d.afterShot;
           card.stack = true; // composites are Design | Store | Diff strips
-          card.note = [card.note, `design mismatch ${(dres.d.before * 100).toFixed(1)}% → ${(dres.d.after * 100).toFixed(1)}%`].filter(Boolean).join(' · ');
+          card.note = [card.note, dres.d.note].filter(Boolean).join(' · ');
         }
         const shotView = !dres && members.find((m) => m.screenshotAbs && m.pages?.length);
         if (shotView && card.outcome !== 'not_retested') {
@@ -1105,9 +1409,7 @@ export class Session extends EventEmitter {
     const newOnes = (after?.issues || []).filter((f) => retested.has(f.area) && !beforeKeys.has(matchKey(f)));
     const newViews = newOnes.map((f) => ({ ...f, id: `NEW-${f.id}`, title: `New in re-test: ${f.title}`, cause: f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : 'unknown', screenshotAbs: f.screenshot ? path.join(this.run2, f.screenshot) : null, excerpt: this.excerpt(f.file, f.line) }));
     const issues = [...newViews, ...remainingViews].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
-    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
-    for (const v of issues) counts[v.severity]++;
-    for (const g of remainingGroups) for (const f of g.memberIssues) counts[f.severity]++;
+    const counts = countFindings([...issues, ...remainingGroups.flatMap((g) => g.memberIssues)]);
 
     const scores = { ...this.report1.scores };
     for (const a of retested) if (after?.scores?.[a] !== undefined) scores[a] = after.scores[a];
@@ -1134,7 +1436,7 @@ export class Session extends EventEmitter {
       designRows: this.designTable(),
       issues,
       groups: remainingGroups,
-      needsHuman: issues.filter((v) => v.category === 'needs-human').map((v) => ({ id: v.id, text: v.title })),
+      needsHuman: issues.filter(isUncertain).map((v) => ({ id: v.id, text: v.title })),
     };
     const out = path.join(ROOT, 'reports', this.slug, `${new Date().toISOString().slice(0, 10)}-${this.devTheme.id}-${this.id}-2-final-report.pdf`);
     this.act('Rendering PDF');
@@ -1152,7 +1454,7 @@ export class Session extends EventEmitter {
 
   async stop() {
     this.abort.abort();
-    for (const c of this.children) c.kill('SIGTERM');
+    for (const c of this.children) killTree(c);
     const wasActive = !['done', 'error', 'stopped'].includes(this.status);
     if (wasActive) this.status = 'stopped';
     await this.stopDev().catch(() => {});

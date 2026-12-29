@@ -5,7 +5,7 @@
 //
 // Safety: live audits stop before Add to cart (read-only). Preview themes go on to
 // checkout and STOP there: no form is filled, nothing is paid (safety net in fixtures).
-import { test, expect, gotoTemplate, firstVisible, cartJson, clearCart, isCartPage, pollUntil } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, gotoStore, stopIfRefused, refusalCount, firstVisible, openMenu, cartJson, clearCart, isCartPage, pollUntil } from '../support/fixtures.js';
 import { markedShot } from '../support/mark.js';
 import { sweepLayout } from '../support/layout-sweep.js';
 
@@ -29,7 +29,7 @@ class Walk {
   }
 
   /** Tap on touch devices, click on desktop. A control hidden under something else is a bug. */
-  async act(loc, label) {
+  async act(loc, label, again = false) {
     const { page } = this;
     await loc.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
     try {
@@ -37,6 +37,20 @@ class Walk {
     } catch (e) {
       const msg = String(e?.message || e);
       if (/intercepts pointer events/.test(msg)) {
+        const cover = await this.whatCovers(loc);
+        if (cover === 'same link') {
+          // A link stretched over its whole card: the tap still opens the right page.
+          const b = await loc.boundingBox();
+          if (this.touch) await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+          else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+          await page.waitForLoadState('domcontentloaded').catch(() => {});
+          return;
+        }
+        if (cover === 'pop-up' && !again) {
+          // A pop-up that opened late: close it like a person, then try once more.
+          await dismissPopups(page);
+          return this.act(loc, label, true);
+        }
         await this.covered(loc, label, msg);
         await loc.dispatchEvent('click').catch(() => {}); // carry on so later steps still run
         return;
@@ -46,6 +60,30 @@ class Walk {
     if (this.touch) await loc.tap({ timeout: 5000 }).catch(() => loc.click({ timeout: 5000 }));
     else await loc.click({ timeout: 5000 });
     await page.waitForLoadState('domcontentloaded').catch(() => {});
+  }
+
+  /** What a tap on this control would hit: 'same link' | 'pop-up' | 'other'. */
+  async whatCovers(loc) {
+    return loc
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!hit) return 'other';
+        const [a, b] = [el.closest('a[href]'), hit.closest('a[href]')];
+        if (a && b && a.origin === b.origin && a.pathname === b.pathname) return 'same link';
+        for (let n = hit; n && n !== document.body; n = n.parentElement) {
+          const name = `${n.id} ${typeof n.className === 'string' ? n.className : ''} ${n.getAttribute('role') || ''}`;
+          if (n.contains(el)) break;
+          if (getComputedStyle(n).position === 'fixed' && (/pop-?up|modal|dialog|klaviyo|privy|newsletter|consent|cookie|overlay/i.test(name) || n.querySelector('[aria-label*="close" i], [role=dialog]'))) return 'pop-up';
+        }
+        return 'other';
+      })
+      .catch(() => 'other');
+  }
+
+  /** End of the walk, also when it stops early: serious steps that failed fail the test. */
+  end() {
+    expect(this.failed, 'shopper walk steps that failed').toEqual([]);
   }
 
   /** Report a control a shopper cannot reach because another element sits on top of it. */
@@ -63,7 +101,7 @@ class Walk {
     await this.page.evaluate(() => document.querySelectorAll('[data-qa-cover]').forEach((el) => el.removeAttribute('data-qa-cover'))).catch(() => {});
     const key = /add to cart|checkout|menu|cart/i.test(label);
     this.qa.record({
-      check: 'J-covered', area: 'functional', severity: key ? 'critical' : 'high', category: 'needs-human',
+      check: 'J-covered', same: `J-covered ${label}`, area: 'functional', severity: key ? 'critical' : 'high', category: 'needs-human',
       title: `${label} is covered by another element and can't be ${this.touch ? 'tapped' : 'clicked'}`,
       page: this.path, steps: [...this.steps, `${this.touch ? 'Tap' : 'Click'} ${label}`], evidence: `${cover || 'unknown element'} sits on top. ${msg.split('\n').find((l) => /intercepts/.test(l)) || ''}`.slice(0, 600),
       screenshot: shot,
@@ -82,16 +120,24 @@ class Walk {
   async step(text, fn, { check, severity = 'high', area = 'functional', fix } = {}) {
     const ctx = { target: null, label: '' };
     this.steps.push(text);
+    const refusedBefore = refusalCount(this.page);
     try {
       const r = await fn(ctx);
       if (r === false) throw new Error(ctx.reason || 'step did not work');
       return true;
     } catch (e) {
+      if (e?.qaNotTested) throw e;
+      stopIfRefused(this.page, refusedBefore, `Shopper walk, "${text}"`);
       const reason = ctx.reason || String(e?.message || e).split('\n')[0].slice(0, 300);
       const shot = await markedShot(this.page, this.qa, `walk-${check || 'step'}-${this.steps.length}`, ctx.target ? [{ target: ctx.target, label: ctx.label || 'Here' }] : [], { title: `Shopper walk stopped: ${text}` });
+      if (ctx.notFound) {
+        // Not knowing where a control is proves nothing about the store.
+        this.qa.notFound(ctx.notFound, { check: check || 'J-step', same: check, page: this.path, steps: [...this.steps], actual: reason, screenshot: shot });
+        return false;
+      }
       this.qa.record({
-        check: check || 'J-step', area, severity, category: 'needs-human',
-        title: `Shopper walk (${this.touch ? 'touch' : 'mouse'}): ${ctx.title || `could not ${text.charAt(0).toLowerCase()}${text.slice(1)}`}`,
+        check: check || 'J-step', same: check, area, severity, category: 'needs-human',
+        title: `Shopper walk: ${ctx.title || `could not ${text.charAt(0).toLowerCase()}${text.slice(1)}`}`,
         page: this.path, steps: [...this.steps], expected: ctx.expected, actual: reason, screenshot: shot, fix,
       });
       // Only serious steps fail the test (Playwright retries it once: pass on retry = flaky).
@@ -129,7 +175,7 @@ async function scrollLikeReader(page, touch) {
     else await page.mouse.wheel(0, Math.round(vh * 0.8)).catch(() => {});
     await page.waitForTimeout(350);
   }
-  await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })).catch(() => {});
   await page.waitForTimeout(300);
 }
 
@@ -158,12 +204,19 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
 
   // 2. Menu to a collection
   let inCollection = false;
+  // A store may link its menu to other pages only. The menu works then: that is no fault.
+  const linksElsewhere = async (area) => {
+    if (!(await visibleIn(page, area.locator('a[href]:not([href^="#"])')))) return false;
+    w.steps.push('(The menu works, but has no direct link to a collection)');
+    return true;
+  };
   await w.step(w.touch ? 'Tap the menu button and pick a collection' : 'Open the main menu and pick a collection', async (ctx) => {
     const toggle = await firstVisible(page, qa.sel('menu_toggle'), { timeout: 2000 });
     const navLink = !w.touch ? await visibleIn(page, qa.sel('nav_links')) : null;
     if (navLink) {
       // Desktop: hover the first menu item that has a dropdown, then click a collection link.
-      const parent = await visibleIn(page, 'header nav details > summary, header nav [aria-haspopup], header nav li:has(ul) > a, header nav li:has(ul) > button');
+      const header = page.locator(qa.sel('header'));
+      const parent = await visibleIn(page, header.locator('nav details > summary, nav [aria-haspopup], nav li:has(ul) > a, nav li:has(ul) > button'));
       if (parent) {
         await parent.hover().catch(() => {});
         await page.waitForTimeout(500);
@@ -172,8 +225,9 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
         await page.waitForTimeout(400);
         await w.sweep('Main menu open');
       }
-      const link = await visibleIn(page, 'header a[href*="/collections/"]');
+      const link = await visibleIn(page, header.locator('a[href*="/collections/"]'));
       if (!link) {
+        if (await linksElsewhere(page.locator(qa.sel('nav_links')).locator('xpath=self::*'))) return true;
         ctx.reason = 'No visible link to a collection in the header menu';
         return false;
       }
@@ -183,14 +237,14 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
     } else {
       if (!toggle) {
         ctx.reason = 'No menu button found in the header';
+        ctx.notFound = 'the menu button';
         ctx.target = page.locator(qa.sel('header')).first();
-        ctx.label = 'No menu button here';
+        ctx.label = 'Menu button not found';
         return false;
       }
       ctx.target = toggle;
       ctx.label = 'Menu button';
-      await w.act(toggle, 'menu button');
-      const drawer = await pollUntil(async () => (await firstVisible(page, `${qa.sel('menu_drawer')}, details[open] > [id*="menu" i], [aria-expanded=true] + *`, { timeout: 300 })), { timeout: 4000 });
+      const drawer = await openMenu(page, qa, toggle, () => w.act(toggle, 'menu button'));
       if (!drawer) {
         ctx.reason = 'The menu did not open after tapping the menu button';
         return false;
@@ -208,9 +262,10 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
         }
       }
       if (!link) {
-        ctx.reason = 'Menu opened but has no visible link to a collection';
+        if (await linksElsewhere(drawer)) return true;
+        ctx.reason = 'Menu opened but shows no link';
         ctx.target = drawer;
-        ctx.label = 'No collection link';
+        ctx.label = 'No link in the menu';
         return false;
       }
       ctx.target = link;
@@ -309,7 +364,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
 
   if (qa.isLiveAudit) {
     w.steps.push('Stopped before Add to cart: live site, read-only audit');
-    return;
+    return w.end();
   }
 
   // 5. Add to cart
@@ -319,6 +374,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
     const atc = await firstVisible(page, qa.sel('add_to_cart'), { timeout: 5000 });
     if (!atc) {
       ctx.reason = 'No Add to cart button';
+      ctx.notFound = 'the Add to cart button';
       return false;
     }
     if (await atc.isDisabled()) {
@@ -339,7 +395,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
     added = true;
     return true;
   }, { check: 'J-add-to-cart', severity: 'critical' });
-  if (!added) return;
+  if (!added) return w.end();
   await page.waitForTimeout(1200);
 
   // 6. Cart: drawer or cart page
@@ -354,6 +410,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
       const icon = viewCart || (await firstVisible(page, qa.sel('cart_icon'), { timeout: 3000 }));
       if (!icon) {
         ctx.reason = 'No cart icon or "View cart" link';
+        ctx.notFound = 'the cart icon';
         return false;
       }
       ctx.target = icon;
@@ -365,7 +422,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
         const d = await firstVisible(page, qa.sel('cart_drawer'), { timeout: 3000 });
         if (d) {
           await w.sweep('Cart drawer open');
-          await page.goto(qa.url('/cart'));
+          await gotoStore(page, qa.url('/cart'));
           w.steps.push('(Opened the cart page to continue)');
         } else {
           ctx.reason = 'Neither the cart page nor a cart drawer opened';
@@ -376,7 +433,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
     }, { check: 'J-cart-open', severity: 'critical' });
     onCart = isCartPage(page);
     if (!onCart) {
-      await page.goto(qa.url('/cart'));
+      await gotoStore(page, qa.url('/cart'));
       onCart = true;
     }
   }
@@ -399,6 +456,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
       await box.press('Tab');
     } else {
       ctx.reason = 'No quantity control in the cart';
+      ctx.notFound = 'a quantity control in the cart';
       return false;
     }
     const grew = await pollUntil(async () => ((await cartJson(page))?.item_count ?? 0) > start, { timeout: 8000 });
@@ -417,6 +475,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
       const btn = await firstVisible(page, qa.sel('cart_checkout'), { timeout: 5000 });
       if (!btn) {
         ctx.reason = 'No Check out button';
+        ctx.notFound = 'the Check out button';
         return false;
       }
       ctx.target = btn;
@@ -429,7 +488,7 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
     await page.goto(qa.url('/cart')).catch(() => {});
   }
   await clearCart(page);
-  expect(w.failed, 'shopper walk steps that failed').toEqual([]);
+  w.end();
 });
 
 test('shopper walk: search for a product', { tag: ['@functional', '@ux'] }, async ({ page, qa }) => {
@@ -449,8 +508,9 @@ test('shopper walk: search for a product', { tag: ['@functional', '@ux'] }, asyn
       const toggle = await firstVisible(page, qa.sel('search_toggle'), { timeout: 2000 });
       if (!toggle) {
         ctx.reason = 'No search box or search icon in the header';
+        ctx.notFound = 'a search box or search icon';
         ctx.target = page.locator(qa.sel('header')).first();
-        ctx.label = 'No search here';
+        ctx.label = 'Search not found';
         return false;
       }
       ctx.target = toggle;
@@ -471,7 +531,7 @@ test('shopper walk: search for a product', { tag: ['@functional', '@ux'] }, asyn
     typed = true;
     return true;
   }, { check: 'J-search-open', severity: 'high' });
-  if (!typed) return;
+  if (!typed) return w.end();
   await page.waitForTimeout(1500);
   await w.sweep('Search suggestions open');
 
@@ -495,5 +555,5 @@ test('shopper walk: search for a product', { tag: ['@functional', '@ux'] }, asyn
     ctx.reason = `Still on ${w.path}`;
     return /\/products\//.test(page.url());
   }, { check: 'J-search-result', severity: 'high' });
-  expect(w.failed, 'shopper walk steps that failed').toEqual([]);
+  w.end();
 });

@@ -37,6 +37,17 @@ export function lineAt(text, index) {
   return n;
 }
 
+/**
+ * The text without Liquid comments, and without <script> tags that are only words in a Liquid string.
+ * Every character keeps its place, so line numbers stay right.
+ */
+export function activeCode(text) {
+  const blank = (s) => s.replace(/[^\n]/g, ' ');
+  return text
+    .replace(/\{%-?\s*(comment|doc)\b[\s\S]*?\{%-?\s*end\1\s*-?%\}/g, blank)
+    .replace(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g, (tag) => tag.replace(/<\/?script\b/gi, blank));
+}
+
 /** Return [{ start, end, body, startLine }] for <script>...</script> blocks. */
 export function scriptBlocks(text) {
   const out = [];

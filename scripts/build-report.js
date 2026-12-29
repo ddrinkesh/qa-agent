@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, die } from './lib/args.js';
 import { loadStore } from './lib/config.js';
-import { finding, readFindingsDir, mergeFindings, areaScore, AREAS, SEVERITIES, SCORE_FORMULA } from './lib/findings.js';
+import { finding, readFindingsDir, mergeFindings, settleRepeats, countFindings, isUncertain, areaScore, AREAS, SEVERITIES, SCORE_FORMULA, REPEAT_MARK } from './lib/findings.js';
 import { latestRunDir, writeJson } from './lib/state.js';
 import { redact, redactDeep } from './lib/redact.js';
 
@@ -29,13 +29,23 @@ export function parsePlaywright(report) {
       for (const t of spec.tests || []) {
         const results = t.results || [];
         const last = results[results.length - 1] || {};
-        const err = results.find((r) => r.error)?.error;
+        // A first try ended by the repeat check did not fail: Narad asked for a second look.
+        const real = results.filter((r) => r.error && !String(r.error.message || '').includes(REPEAT_MARK));
+        const ran = results.filter((r) => !['skipped', 'interrupted'].includes(r.status));
+        const err = real[0]?.error;
+        const skipped = (t.annotations || []).find((a) => a.type === 'skip' && a.description)?.description;
+        let status = t.status;
+        if (results.length > 1 && last.status === 'skipped') status = 'skipped';
+        else if (status === 'flaky' && !real.length) status = 'expected';
+        else if (status === 'unexpected' && ran.length > 1 && real.length < ran.length) status = 'flaky';
         tests.push({
           title: [...trail, spec.title].join(' › '),
           file: spec.file,
           line: spec.line,
           project: t.projectName,
-          status: t.status, // expected | unexpected | flaky | skipped
+          status, // expected | unexpected | flaky | skipped
+          tries: { total: results.length, ran: ran.map((r) => r.retry ?? results.indexOf(r)) },
+          notRepeated: results.length > 1 && last.status === 'skipped' ? skipped || 'the repeat was skipped' : undefined,
           tags: spec.tags || [],
           duration: results.reduce((s, r) => s + (r.duration || 0), 0),
           error: err ? redact(String(err.message || '').replace(/\u001b\[[0-9;]*m/g, '')).slice(0, 800) : undefined,
@@ -60,10 +70,12 @@ export function buildReport(runDir) {
   const all = [];
   // Findings from a first attempt and its retry merge into one issue (same dedupe key).
   const recorded = readFindingsDir(path.join(raw, 'findings'));
-  all.push(...recorded);
+  const pw = parsePlaywright(readJson(path.join(raw, 'playwright.json'), {}));
+  // Seen on both tries = confirmed, on one of two = unstable.
+  all.push(...settleRepeats(recorded, new Map(pw.tests.map((t) => [`${t.title}|${t.project || ''}`, t.tries]))));
+  const scopes = meta.scopes || AREAS;
 
   // Failed / flaky Playwright tests without a recorded finding become findings themselves
-  const pw = parsePlaywright(readJson(path.join(raw, 'playwright.json'), {}));
   // Most severe recorded finding per full test title + device (project name = finding device).
   // A low finding on mobile must not hide a hard failure on desktop.
   const rank = (s) => (SEVERITIES.includes(s) ? SEVERITIES.indexOf(s) : SEVERITIES.length);
@@ -74,15 +86,17 @@ export function buildReport(runDir) {
     if (!recordedTests.has(k) || rank(f.severity) < rank(recordedTests.get(k))) recordedTests.set(k, f.severity);
   }
   for (const t of pw.tests) {
+    const recordedHere = recordedTests.get(`${t.title}|${t.project || ''}`);
     if (t.status === 'flaky') {
-      all.push(finding({ source: 'playwright', check: 'flaky-test', area: 'functional', severity: 'low', category: 'flaky', title: `Flaky (passed on retry): ${t.title}`, device: t.project, evidence: t.error, file: t.file, line: t.line }));
+      if (recordedHere !== undefined) continue; // the finding itself says it is unstable
+      all.push(finding({ source: 'playwright', check: 'flaky-test', area: 'functional', severity: 'low', category: 'flaky', title: `Failed on one of two tries: ${t.title}`, device: t.project, evidence: t.error, file: t.file, line: t.line }));
     } else if (t.status === 'unexpected') {
-      const area = AREA_BY_TAG[t.tags.find((x) => AREA_BY_TAG[x])] || 'functional';
+      const tagged = t.tags.map((x) => AREA_BY_TAG[x]).filter((a) => a && scopes.includes(a));
+      const area = t.tags.includes('@functional') && scopes.includes('functional') ? 'functional' : tagged[0] || 'functional';
       const visual = /toHaveScreenshot|screenshot/i.test(t.error || '');
       const missingBaseline = /snapshot doesn.t exist|missing/i.test(t.error || '');
       // Skip only if that test on that device already recorded a finding at least as severe (high).
-      const rec = recordedTests.get(`${t.title}|${t.project || ''}`);
-      if (!visual && rec !== undefined && rank(rec) <= rank('high')) continue;
+      if (!visual && recordedHere !== undefined && rank(recordedHere) <= rank('high')) continue;
       all.push(
         finding({
           // One check id per test, so each failing test costs its own score deduction.
@@ -104,7 +118,25 @@ export function buildReport(runDir) {
   const cr = readJson(path.join(raw, 'code-review.json'), []);
   all.push(...cr);
 
-  const issues = mergeFindings(all).map((f, i) => ({ id: `QA-${String(i + 1).padStart(3, '0')}`, ...f, triage: 'pending' }));
+  // What the store refused to show (bot protection, rate limit): not run, not passed, not a finding.
+  const refusedLines = fs.existsSync(path.join(raw, 'not-tested.jsonl')) ? fs.readFileSync(path.join(raw, 'not-tested.jsonl'), 'utf8').split('\n').filter(Boolean) : [];
+  const notTested = refusedLines.flatMap((l) => {
+    try {
+      return [JSON.parse(l)];
+    } catch {
+      return [];
+    }
+  });
+  if (urls.refused?.length) notTested.push({ test: 'Finding pages to test', reason: `${urls.refused.length} request(s) refused, first: ${urls.refused[0]}`, stopped: false });
+  for (const t of pw.tests) if (t.notRepeated) notTested.push({ test: t.title, device: t.project, tags: t.tags, reason: `It failed once and could not be repeated: ${t.notRepeated}`, stopped: true });
+  // Setup hints (one line each), not findings about the store.
+  const setup = [...new Set(notTested.filter((n) => n.kind === 'setup').map((n) => n.reason))];
+  for (let i = notTested.length - 1; i >= 0; i--) if (notTested[i].kind === 'setup') notTested.splice(i, 1);
+  // No Functional score when a critical-path check (@smoke or the buying walk) could not run.
+  const pathRefused = notTested.some((n) => n.stopped && (n.tags?.includes('@smoke') || /shopper walk: browse/.test(n.test)));
+
+  // Checks the user did not select stay out, also when a selected test noticed them.
+  const issues = mergeFindings(all.filter((f) => scopes.includes(f.area))).map((f, i) => ({ id: `QA-${String(i + 1).padStart(3, '0')}`, ...f, triage: 'pending' }));
 
   // An area whose producing step failed, or whose raw output is missing, has no score (n/a):
   // a check that did not run must not look like a clean 100.
@@ -112,7 +144,7 @@ export function buildReport(runDir) {
   const missing = (file) => !fs.existsSync(path.join(raw, file));
   const browserIncomplete = stepFailed('playwright') || missing('playwright.json');
   const incomplete = {
-    functional: browserIncomplete,
+    functional: browserIncomplete || pathRefused,
     design: browserIncomplete,
     ux: browserIncomplete,
     a11y: browserIncomplete,
@@ -134,7 +166,7 @@ export function buildReport(runDir) {
     const s = [...mob].sort((a, b) => a - b);
     scores.speed = s.length ? s[Math.floor((s.length - 1) / 2)] : null;
   }
-  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, issues.filter((f) => f.severity === s).length]));
+  const counts = countFindings(issues);
 
   const report = redactDeep({
     store: meta.store,
@@ -151,6 +183,9 @@ export function buildReport(runDir) {
     steps: meta.steps,
     bad_finding_lines: recorded.badLines || 0,
     urls: urls.templates,
+    not_tested: notTested,
+    setup_notes: setup,
+    discovery_notes: urls.notes || [],
     playwright: pw.totals,
     theme_check: tc?.summary || null,
     speed: speed ? { rows: speed.rows, field: speed.field, runs: speed.runs } : null,
@@ -158,13 +193,19 @@ export function buildReport(runDir) {
     score_formula: SCORE_FORMULA,
     counts,
     issues,
-    needs_human: issues.filter((f) => f.category === 'needs-human').map((f) => f.id),
+    needs_human: issues.filter(isUncertain).map((f) => f.id),
   });
   writeJson(path.join(runDir, 'report.json'), report);
   fs.writeFileSync(path.join(runDir, 'report.md'), renderMarkdown(report, pw));
   return report;
 }
 
+export const CERTAINTY = {
+  confirmed: 'seen again when repeated',
+  unstable: 'seen once, not seen when repeated',
+  once: 'seen once, could not be repeated',
+  'not-found': 'Narad could not find this control; check by hand',
+};
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtScore = (v) => (v === null || v === undefined ? 'n/a' : String(v));
 
@@ -184,10 +225,21 @@ export function renderMarkdown(r, pw) {
   }
   L.push(`**Summary:** Functional ${fmtScore(r.scores.functional)} / Design ${fmtScore(r.scores.design)} / UX ${fmtScore(r.scores.ux)} / A11y ${fmtScore(r.scores.a11y)} / SEO ${fmtScore(r.scores.seo)} / Speed ${fmtScore(r.scores.speed)} / Code ${fmtScore(r.scores.code)} / Security ${fmtScore(r.scores.security)}`);
   L.push('');
-  L.push(`**Issues:** Critical ${r.counts.critical} · High ${r.counts.high} · Medium ${r.counts.medium} · Low ${r.counts.low}`);
+  L.push(`**Issues:** Critical ${r.counts.critical} · High ${r.counts.high} · Medium ${r.counts.medium} · Low ${r.counts.low} · Check by hand ${r.counts.check}`);
   L.push('');
   L.push(`**Run:** scopes ${(r.scopes || []).join(', ')} · devices ${(r.devices || []).join(', ')} · tests ${r.playwright.total} (passed ${r.playwright.passed}, failed ${r.playwright.failed}, flaky ${r.playwright.flaky}, skipped ${r.playwright.skipped})${r.theme_check ? ` · Theme Check errors ${r.theme_check.errors}, warnings ${r.theme_check.warnings}${r.theme_check.new_warnings !== null ? `, new ${r.theme_check.new_warnings}` : ''}` : ''}`);
   L.push('');
+  if (r.not_tested?.length) {
+    L.push('**Not tested (not run is not passed):**');
+    const seen = new Set(r.not_tested.map((n) => `- ${n.test}: ${n.reason}`));
+    L.push(...[...seen].slice(0, 20));
+    if (seen.size > 20) L.push(`- and ${seen.size - 20} more in raw/not-tested.jsonl`);
+    L.push('');
+  }
+  if (r.setup_notes?.length) {
+    L.push(...r.setup_notes.map((n) => `**Setup:** ${n}`));
+    L.push('');
+  }
   if (r.bad_finding_lines) {
     L.push(`**Note:** ${r.bad_finding_lines} unreadable line(s) in raw/findings/*.jsonl were skipped (truncated output?).`);
     L.push('');
@@ -236,6 +288,7 @@ export function renderMarkdown(r, pw) {
     L.push(`### ${f.id} [${cap(f.severity)}] [${f.category}] ${f.title}`);
     const where = [f.pages?.length ? f.pages.slice(0, 6).join(', ') : null, f.devices?.length ? f.devices.join(', ') : null].filter(Boolean).join(' · ');
     if (where) L.push(`- **Page + device:** ${where}`);
+    if (CERTAINTY[f.certainty]) L.push(`- **Certainty:** ${CERTAINTY[f.certainty]}`);
     if (f.steps) L.push(`- **Steps:** ${(Array.isArray(f.steps) ? f.steps : [f.steps]).join(' → ')}`);
     if (f.expected || f.actual) L.push(`- **Expected vs actual:** ${f.expected ?? '—'} vs ${f.actual ?? '—'}`);
     if (f.file) L.push(`- **Cause:** \`${f.file}${f.line ? `:${f.line}` : ''}\``);
@@ -264,7 +317,7 @@ export function renderMarkdown(r, pw) {
   L.push('');
   L.push('## Needs human');
   L.push('');
-  const nh = r.issues.filter((f) => f.category === 'needs-human');
+  const nh = r.issues.filter(isUncertain);
   L.push(nh.length ? nh.map((f) => `- ${f.id} ${f.title}`).join('\n') : 'None.');
   L.push('');
   L.push('---');

@@ -2,6 +2,7 @@
 
 Run on: mobile 375px, tablet 768px, desktop 1440px (plus 1024px for layout checks).
 Browsers: Chromium, WebKit (Safari/iOS), Firefox via Playwright.
+Real phones and tablets (manual, BrowserStack Live): see `REAL-DEVICE-CHECKLIST.md`.
 Test one URL per template. Use test products from the store config.
 
 ## 1. Global (every page)

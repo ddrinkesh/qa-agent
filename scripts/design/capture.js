@@ -6,10 +6,36 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { storefrontUrl } from '../lib/config.js';
 import { authStatePath } from '../lib/state.js';
-import { isBeacon } from '../lib/tracking.js';
+import { blockWrites } from '../lib/write-block.js';
 
 const STABILISE = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}#preview-bar-iframe,#PBarNextFrameWrapper,#shopify-pc__banner,.shopify-pc__banner__dialog{display:none!important}';
 const MAX_HEIGHT = 16000;
+const VIEW_HEIGHT = 900; // the same screen height for design and store
+
+/** Runs in the design's iframe: vh sizes become px, so the frame can be made as tall as its content. */
+function freezeVh(viewHeight) {
+  const px = (v) => v.replace(/(\d*\.?\d+)[sdl]?vh\b/g, (_, n) => `${(Number(n) * viewHeight) / 100}px`);
+  const fix = (style) => {
+    for (const p of [...style]) {
+      const v = style.getPropertyValue(p);
+      if (/\d[sdl]?vh\b/.test(v)) style.setProperty(p, px(v), style.getPropertyPriority(p));
+    }
+  };
+  const walk = (rules) => {
+    for (const r of rules) {
+      if (r.style) fix(r.style);
+      if (r.cssRules) walk(r.cssRules);
+    }
+  };
+  for (const s of document.styleSheets) {
+    try {
+      walk(s.cssRules);
+    } catch {
+      /* a stylesheet of another site cannot be read */
+    }
+  }
+  for (const el of document.querySelectorAll('[style*="vh"]')) fix(el.style);
+}
 
 /** Runs in the page. `sectionSelector` null = generic HTML design: top-level blocks. */
 export function extractLayout(sectionSelector) {
@@ -54,7 +80,7 @@ export function extractLayout(sectionSelector) {
 
   const texts = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-  for (let el = walker.nextNode(); el && texts.length < 400; el = walker.nextNode()) {
+  for (let el = walker.nextNode(); el && texts.length < 1500; el = walker.nextNode()) {
     if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEMPLATE'].includes(el.tagName)) continue;
     const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
     if (own.length < 2 || !visible(el)) continue;
@@ -106,15 +132,16 @@ function contextOptions(width) {
 }
 
 /** Storefront page of the theme under test (preview_theme_id), at the design's width. */
-export async function captureStore(cfg, { pagePath, width, outFile }) {
+export async function captureStore(cfg, { pagePath, width, outFile, runDir, template }) {
   const browser = await chromium.launch();
   try {
     const state = authStatePath(cfg.slug);
-    const ctx = await browser.newContext({ ...contextOptions(width), baseURL: `https://${cfg.domain}`, ...(fs.existsSync(state) ? { storageState: state } : {}) });
-    if (cfg.tracking_beacons !== 'allow') await ctx.route('**/*', (r) => (isBeacon(r.request().url()) ? r.abort('blockedbyclient') : r.continue()));
+    const ctx = await browser.newContext({ ...contextOptions(width), baseURL: `https://${cfg.domain}`, serviceWorkers: 'block', ...(fs.existsSync(state) ? { storageState: state } : {}) });
+    await blockWrites(ctx, cfg, { runDir, source: 'design-capture' });
     const page = await ctx.newPage();
     const res = await page.goto(storefrontUrl(cfg, pagePath), { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    if (res && res.status() >= 400) throw new Error(`${pagePath} returned HTTP ${res.status()}`);
+    if (res && res.status() >= 400 && !(res.status() === 404 && template === 'not_found')) throw new Error(`${pagePath} returned HTTP ${res.status()}`);
+    if (/\/password\/?$/.test(new URL(page.url()).pathname)) throw new Error(`${pagePath} opened the store's password page`);
     await settle(page);
     const layout = await page.evaluate(extractLayout, '.shopify-section');
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -135,7 +162,8 @@ export async function captureHtmlDesign(url, { width, outFile }) {
   try {
     const ctx = await browser.newContext({ ...contextOptions(width), viewport: { width: Math.max(width, 1280), height: 1000 } });
     const page = await ctx.newPage();
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    if (res && res.status() >= 400) throw new Error(`${url} returned HTTP ${res.status()}: the design link is wrong or no longer shared`);
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
     await page.waitForTimeout(2500);
     const title = await page.title();
@@ -158,15 +186,16 @@ export async function captureHtmlDesign(url, { width, outFile }) {
       }
     }
     if (iframe) {
-      await page.setViewportSize({ width, height: 1000 });
+      await page.setViewportSize({ width, height: VIEW_HEIGHT });
       const pin = async (h) =>
         iframe.evaluate((el, [w, hh]) => {
           el.style.cssText = `position:fixed!important;left:0!important;top:0!important;width:${w}px!important;height:${hh}px!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;border:0!important;transform:none!important;background:#fff`;
           document.documentElement.style.overflow = 'hidden';
         }, [width, h]);
-      await pin(1000);
+      await pin(VIEW_HEIGHT);
       await target.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
       await settle(target);
+      await target.evaluate(freezeVh, VIEW_HEIGHT);
       let h = await target.evaluate(() => document.documentElement.scrollHeight);
       h = Math.min(h, MAX_HEIGHT);
       await pin(h);

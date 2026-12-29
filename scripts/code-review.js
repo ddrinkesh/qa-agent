@@ -7,17 +7,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, list, die } from './lib/args.js';
 import { finding } from './lib/findings.js';
-import { themeFiles, isMinified, lineAt, scriptBlocks } from './lib/theme-files.js';
+import { themeFiles, isMinified, lineAt, scriptBlocks, activeCode } from './lib/theme-files.js';
 
 export const LIMITS = { section: 300, snippet: 150, block: 150, js: 400, sectionCss: 300 };
+
+// A whole tag, also over several lines; ">" inside Liquid or quotes does not end it.
+const IMG_TAG = /<img\b(?:\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|"[^"]*"|'[^']*'|(?!\{[{%])[^>"'])*>/gi;
+
+/** JS files loaded as ES modules (script type="module" or an import map): their top-level var is not global. */
+function moduleFiles(root) {
+  const out = new Set();
+  for (const { rel, text } of themeFiles(root, { dirs: ['layout', 'sections', 'snippets', 'blocks', 'templates'] })) {
+    if (!rel.endsWith('.liquid')) continue;
+    for (const m of text.matchAll(/<script\b[^>]*type\s*=\s*["'](?:module|importmap)["'][\s\S]*?<\/script>|<link\b[^>]*modulepreload[\s\S]*?>/gi)) {
+      for (const a of m[0].matchAll(/['"]([\w.-]+\.m?js)['"]\s*\|\s*asset_url/g)) out.add(`assets/${a[1]}`);
+    }
+  }
+  return out;
+}
 
 export function reviewTheme(root, { files = [] } = {}) {
   const out = [];
   const only = new Set(files);
+  const modules = moduleFiles(root);
   const add = (f) => out.push(finding({ source: 'code-review', area: 'code', category: 'bug', ...f }));
 
   for (const f of themeFiles(root, { dirs: ['layout', 'sections', 'snippets', 'blocks', 'assets', 'templates'] })) {
-    const { rel, text, lines } = f;
+    const { rel } = f;
+    const text = rel.endsWith('.liquid') ? activeCode(f.text) : f.text;
+    const lines = text.split('\n');
     if (only.size && !only.has(rel)) continue;
     if (isMinified(f)) continue;
     const isLiquid = rel.endsWith('.liquid');
@@ -42,7 +60,15 @@ export function reviewTheme(root, { files = [] } = {}) {
     }
 
     if (isLiquid) {
+      // Images (4. CLS / LCP)
+      for (const m of text.matchAll(IMG_TAG)) {
+        const at = { file: rel, line: lineAt(text, m.index), evidence: m[0].replace(/\s+/g, ' ').slice(0, 160), safe_fix: true };
+        if (!/\bwidth\s*=/.test(m[0]) || !/\bheight\s*=/.test(m[0])) add({ check: 'img-dimensions', severity: 'medium', area: 'speed', title: '<img> without width/height (layout shift)', fix: 'Add width and height (or use image_url | image_tag).', ...at });
+        if (!/\balt\s*=/.test(m[0]) && !/<img\b[^>]*\salt[\s>]/.test(m[0])) add({ check: 'img-alt', severity: 'medium', area: 'a11y', title: '<img> without alt', fix: 'Add alt from image.alt | escape, or alt="" if decorative.', ...at });
+      }
+      let inPaginate = false;
       lines.forEach((l, i) => {
+        if (/\{%-?\s*paginate\b/.test(l) || /^\s*paginate\s/.test(l)) inPaginate = true;
         const line = i + 1;
         // 3. Liquid
         if (/\{%-?\s*include\s/.test(l)) add({ check: 'liquid-include', severity: 'low', title: '{% include %} used; use {% render %}', file: rel, line, evidence: l.trim(), fix: 'Replace with {% render %} and pass variables explicitly.' });
@@ -51,16 +77,10 @@ export function reviewTheme(root, { files = [] } = {}) {
           if (inLoop) add({ check: 'liquid-all-products-loop', severity: 'medium', area: 'speed', title: 'all_products lookup inside a loop', file: rel, line, evidence: l.trim(), fix: 'Use a collection, product list setting or metafield reference instead (all_products is capped at 20 handles).' });
         }
         const forM = l.match(/\{%-?\s*for\s+\w+\s+in\s+([\w.]+)(?![^%]*limit:)/);
-        if (forM && /collection\.products|collections\[|\.products$|search\.results|blog\.articles/.test(forM[1]) && !/paginate/.test(lines.slice(Math.max(0, i - 15), i).join('\n'))) {
+        if (forM && /collection\.products|collections\[|\.products$|search\.results|blog\.articles/.test(forM[1]) && !/^(recommendations|predictive_search)\./.test(forM[1]) && !inPaginate) {
           add({ check: 'liquid-loop-limit', severity: 'low', area: 'speed', title: `Loop over ${forM[1]} without limit: or paginate`, file: rel, line, evidence: l.trim(), fix: 'Add limit: or wrap in {% paginate %}.' });
         }
-        // Images (4. CLS / LCP)
-        const img = l.match(/<img\b[^>]*>/i);
-        if (img) {
-          const tag = img[0];
-          if (!/\bwidth\s*=/.test(tag) || !/\bheight\s*=/.test(tag)) add({ check: 'img-dimensions', severity: 'medium', area: 'speed', title: '<img> without width/height (layout shift)', file: rel, line, evidence: tag.slice(0, 160), fix: 'Add width and height (or use image_url | image_tag).', safe_fix: true });
-          if (!/\balt\s*=/.test(tag)) add({ check: 'img-alt', severity: 'medium', area: 'a11y', title: '<img> without alt', file: rel, line, evidence: tag.slice(0, 160), fix: 'Add alt from image.alt | escape, or alt="" if decorative.', safe_fix: true });
-        }
+        if (/\bendpaginate\b/.test(l)) inPaginate = false;
         if (/\|\s*img_url\b/.test(l)) add({ check: 'liquid-img-url', severity: 'low', title: 'Deprecated img_url filter', file: rel, line, evidence: l.trim().slice(0, 160), fix: 'Use image_url + image_tag with widths and sizes.' });
         if (/\|\s*image_tag\b/.test(l) && /widths:/.test(l) && !/sizes:/.test(l)) add({ check: 'image-tag-sizes', severity: 'low', area: 'speed', title: 'image_tag with widths but no sizes', file: rel, line, evidence: l.trim().slice(0, 160), fix: 'Add sizes: so the browser picks the right width.', safe_fix: true });
         // Scripts (4. JS)
@@ -81,6 +101,8 @@ export function reviewTheme(root, { files = [] } = {}) {
       while ((b = bre.exec(text))) {
         const [, attrs, inner] = b;
         if (/aria-label|aria-labelledby|title\s*=/.test(attrs)) continue;
+        // Words can also come from Liquid or from the picture's own alt text.
+        if (/\becho\b/.test(inner) || /<img\b[^>]*\balt\s*=\s*["'][^"']/.test(inner)) continue;
         const textOnly = inner.replace(/<svg[\s\S]*?<\/svg>/gi, '').replace(/\{%-?\s*render\s+['"]icon[^%]*%\}/g, '').replace(/<[^>]+>/g, '').replace(/\{%[\s\S]*?%\}/g, '').trim();
         if (!textOnly && /<svg|render\s+['"]icon|<img/.test(inner) && !/visually-hidden|sr-only/.test(inner)) {
           add({ check: 'a11y-icon-button', severity: 'medium', area: 'a11y', title: 'Icon-only <button> without accessible name', file: rel, line: lineAt(text, b.index), evidence: `<button${attrs.slice(0, 100)}>`, fix: 'Add aria-label="{{ \'…\' | t }}".', safe_fix: true });
@@ -114,6 +136,7 @@ export function reviewTheme(root, { files = [] } = {}) {
     }
 
     if (isJs) {
+      const isModule = modules.has(rel) || /^\s*(import\s*["'{*\w]|export\s)/m.test(text);
       lines.forEach((l, i) => {
         const line = i + 1;
         if (/^\s*\/\//.test(l)) return;
@@ -123,7 +146,7 @@ export function reviewTheme(root, { files = [] } = {}) {
           const near = lines.slice(i, i + 6).join('\n');
           if (!/throttle|debounce|requestAnimationFrame|passive/.test(near)) add({ check: 'js-scroll-handler', severity: 'low', area: 'speed', title: 'Unthrottled scroll/resize handler', file: rel, line, evidence: l.trim().slice(0, 160), fix: 'Throttle with requestAnimationFrame or use IntersectionObserver.' });
         }
-        if (/^\s*(var)\s+\w+\s*=/.test(l) && !/^\s/.test(l)) add({ check: 'js-global-var', severity: 'low', title: 'Top-level var leaks a global', file: rel, line, evidence: l.trim().slice(0, 160), fix: 'Wrap in a module / custom element or use const inside a scope.' });
+        if (/^var\s+\w+\s*=/.test(l) && !isModule) add({ check: 'js-global-var', severity: 'low', title: 'Top-level var leaks a global', file: rel, line, evidence: l.trim().slice(0, 160), fix: 'Wrap in a module / custom element or use const inside a scope.' });
       });
     }
 

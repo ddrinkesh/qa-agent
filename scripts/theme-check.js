@@ -19,6 +19,19 @@ const ERROR_SEV = {
   ImgWidthAndHeight: 'medium', ParserBlockingScript: 'medium', RemoteAsset: 'low', DeprecatedTag: 'low',
 };
 
+/** Warnings that were not there before; a second copy of a known warning in the same file is new too. */
+export function newWarningsOf(now, before) {
+  const sig = (i) => `${i.file}|${i.check}|${i.message}`;
+  const known = new Map();
+  for (const i of before) known.set(sig(i), (known.get(sig(i)) || 0) + 1);
+  return now.filter((i) => {
+    if (i.severity === 'error') return false;
+    const left = known.get(sig(i)) || 0;
+    known.set(sig(i), left - 1);
+    return left <= 0;
+  });
+}
+
 export async function themeCheck(themePath, { store } = {}) {
   const res = await runShopify(['theme', 'check', '--path', themePath, '--output', 'json', '--fail-level', 'crash'], { timeoutMs: 15 * 60_000 });
   let data;
@@ -45,9 +58,7 @@ export async function themeCheck(themePath, { store } = {}) {
   const baseFile = store ? path.join(ROOT, '.qa-state', 'theme-check', `${store}-${pathHash}.json`) : null;
   let previous = null;
   if (baseFile && fs.existsSync(baseFile)) previous = JSON.parse(fs.readFileSync(baseFile, 'utf8'));
-  const sig = (i) => `${i.file}|${i.check}|${i.message}`;
-  const prevSet = new Set((previous?.issues || []).map(sig));
-  const newWarnings = previous ? norm.filter((i) => i.severity !== 'error' && !prevSet.has(sig(i))) : [];
+  const newWarnings = previous ? newWarningsOf(norm, previous.issues || []) : [];
 
   const errors = norm.filter((i) => i.severity === 'error');
   const findings = [

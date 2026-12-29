@@ -5,6 +5,7 @@ import path from 'node:path';
 import { loadStore } from '../../scripts/lib/config.js';
 import { writeJson } from '../../scripts/lib/state.js';
 import { login } from '../../scripts/lib/storefront-auth.js';
+import { discoveryGet } from '../../scripts/lib/store-fetch.js';
 import { discover } from '../../scripts/discover.js';
 
 export default async function globalSetup() {
@@ -14,17 +15,18 @@ export default async function globalSetup() {
   cfg.preview_theme_id = themeId;
   fs.mkdirSync(path.join(runDir, 'raw', 'findings'), { recursive: true });
 
-  const session = await login(cfg);
+  // A resumed run asks the store again: forget refusals from before the interruption.
+  for (const f of ['refused-pages.txt', 'not-tested.jsonl']) fs.rmSync(path.join(runDir, 'raw', f), { force: true });
+
+  const session = await login(cfg, { runDir });
   try {
     const urlsFile = path.join(runDir, 'urls.json');
     if (!fs.existsSync(urlsFile)) {
-      const get = async (p) => {
-        const r = await session.context.request.get(p, { maxRedirects: 3, timeout: 30_000 });
-        return { status: r.status(), text: await r.text() };
-      };
-      const found = await discover(cfg, get);
+      const found = await discover(cfg, discoveryGet(session));
       writeJson(urlsFile, { ...found, theme_id: themeId, protected: session.protected, home_status: session.home_status });
     }
+    // Always refreshed, also when urls.json came from an earlier step: the safety net needs it.
+    writeJson(urlsFile, { ...JSON.parse(fs.readFileSync(urlsFile, 'utf8')), store_hosts: session.store_hosts, store_origin: session.store_origin });
   } finally {
     await session.browser.close();
   }

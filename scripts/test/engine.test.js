@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { validate, DEFAULTS } from '../lib/config.js';
 import { redact, registerSecret, mask } from '../lib/redact.js';
 import { normaliseThemes, parseJsonOutput } from '../lib/shopify-cli.js';
@@ -83,6 +84,22 @@ test('hook (bash): blocks live writes, deletes, secret reads; allows safe comman
     'rm -rf work/client-x/123/sections/header.liquid',
     'git add -A',
     'node scripts/safe-push.js --store x --theme 1 --live',
+    'shopify theme:push --live --allow-live',
+    'npx @shopify/cli@latest theme publish -t 123456789',
+    'npx @shopify/cli theme push',
+    'git -C /media/client/theme push origin main',
+    'cd /media/client/theme && git push',
+    "sed -i 's/a/b/' /media/client/theme/sections/header.liquid",
+    'echo x > /media/client/theme/sections/header.liquid',
+    'echo x | tee -a /media/client/theme/snippets/a.liquid',
+    "find /media/client/theme -name '*.liquid' -delete",
+    'git clean -d -f',
+    'git clean --force -d',
+    'unlink sections/a.liquid',
+    'sort .env',
+    'nl ./.env.local',
+    'node -p process.env',
+    'env -0',
   ];
   for (const c of blocked) assert.ok(checkBash(c), `should block: ${c}`);
   const allowed = [
@@ -94,6 +111,13 @@ test('hook (bash): blocks live writes, deletes, secret reads; allows safe comman
     'node scripts/safe-push.js --store x --theme 123456789 --only sections/a.liquid',
     'git add scripts/run-qa.js',
     'rm -rf results/x/old-run',
+    'git add work/notes/safe-push.md',
+    'git push origin my-branch',
+    'env QA_STORE=x node scripts/run-qa.js',
+    'node scripts/x.js > results/log.txt 2>&1',
+    'sed -i "s/a/b/" scripts/run-qa.js',
+    "find results -name '*.png' -delete",
+    "cat > /tmp/a.mjs <<'E'\nlist.map((x) => sections/x);\nE",
   ];
   for (const c of allowed) assert.equal(checkBash(c), null, `should allow: ${c}`);
 });
@@ -105,6 +129,23 @@ test('hook (files): .env, settings_data, theme files outside duplicates, secrets
   assert.ok(checkFile('Edit', { file_path: '/media/client-theme/sections/header.liquid', new_string: 'a' }));
   assert.ok(checkFile('Write', { file_path: '/tmp/notes.md', content: `token ${FAKE_SHOPIFY}` }));
   assert.equal(checkFile('Write', { file_path: '/tmp/notes.md', content: 'hello' }), null);
+  assert.ok(checkFile('Grep', { pattern: 'TOKEN', path: '/repo', glob: '.env' }));
+  assert.ok(checkFile('Glob', { pattern: '**/.env*' }));
+  assert.equal(checkFile('Grep', { pattern: 'x', path: '/repo', glob: '*.js' }), null);
+
+  // A link inside the clone must not lead out of the dashboard sandbox.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-hook-'));
+  fs.mkdirSync(path.join(dir, 'clone', 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'outside.txt'), 'x');
+  fs.symlinkSync(dir, path.join(dir, 'clone', 'assets', 'link'));
+  const env = { QA_READ_ROOTS: path.join(dir, 'clone'), QA_EDIT_ROOT: path.join(dir, 'clone') };
+  assert.ok(checkFile('Read', { file_path: path.join(dir, 'clone/assets/link/outside.txt') }, env));
+  assert.ok(checkFile('Edit', { file_path: path.join(dir, 'clone/assets/link/new.txt'), new_string: 'x' }, env));
+  assert.equal(checkFile('Read', { file_path: path.join(dir, 'clone/assets/a.css') }, env), null);
+
+  // Input that cannot be read is refused, like in the Bash hook.
+  const hook = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'hooks', 'guard-files.js');
+  assert.equal(spawnSync(process.execPath, [hook], { input: 'not json' }).status, 2);
 });
 
 function fixtureTheme(files) {
@@ -241,4 +282,217 @@ test('safety net: blocks writes on non-dev stores, allows cart/search/reads', as
   assert.equal(run('POST', 'https://www.shop-x.com/api/collect'), 'beacon');
   assert.equal(run('POST', 'https://www.shop-x.com/api/collect', null, { cfg: { ...cfg, tracking_beacons: 'allow' } }), 'continue');
   assert.equal(run('POST', 'https://www.shop-x.com/contact', null, { isDevStore: true }), 'continue');
+});
+
+test('safety net: public domain missing from the config is protected like the store domain', async () => {
+  const { safetyDecision, storeHosts } = await import('../../tests/support/safety.js');
+  const cfg = { domain: 'shop-x.myshopify.com' }; // dashboard-created configs have no public_domain
+  const base = 'https://shop-x.myshopify.com';
+  const mutation = '{"query":"mutation { cartCreate { cart { id } } }"}';
+  const run = (hosts, url, { method = 'POST', postData = null, pageHost = '' } = {}) => safetyDecision({ url, method, postData, cfg, isDevStore: false, hosts, pageHost }).action;
+
+  // Layer 1: the host the store redirected to at login, with its www/apex twin.
+  const found = storeHosts(cfg, base, ['www.shop-x.com']);
+  for (const h of ['www.shop-x.com', 'shop-x.com', 'shop-x.myshopify.com']) {
+    for (const p of ['/apps/some-form/submit', '/localization', '/contact', '/checkouts/x']) assert.equal(run(found, `https://${h}${p}`), 'block', h + p);
+    assert.equal(run(found, `https://${h}/api/2026-01/graphql.json`, { postData: mutation }), 'block', h);
+    for (const p of ['/cart/add.js', '/search/suggest.json', '/password']) assert.equal(run(found, `https://${h}${p}`), 'continue', h + p);
+  }
+
+  // Layer 2: login did not see the host (market or script redirect), but the page is on it.
+  const onPage = { pageHost: 'www.shop-x.ca' };
+  const unknown = storeHosts(cfg, base);
+  assert.equal(run(unknown, 'https://www.shop-x.ca/apps/some-form/submit', onPage), 'block');
+  assert.equal(run(unknown, 'https://www.shop-x.ca/api/2026-01/graphql.json', { ...onPage, postData: mutation }), 'block');
+  assert.equal(run(unknown, 'https://www.shop-x.ca/cart/add.js', onPage), 'continue');
+
+  // Cloudflare's own browser check posts to the store's domain. Blocked, the store refuses every page.
+  assert.equal(run(found, 'https://www.shop-x.com/cdn-cgi/challenge-platform/h/g/fo/1:2:abc/def'), 'continue');
+  assert.equal(run(found, 'https://www.shop-x.com/cdn-cgi/other'), 'block');
+  assert.equal(run(found, 'https://www.shop-x.com/apps/x/cdn-cgi/challenge-platform/y'), 'block');
+
+  // Real third parties keep working, so app widgets do not break.
+  assert.equal(run(found, 'https://x.algolia.net/1/indexes/*/queries', { pageHost: 'www.shop-x.com' }), 'continue');
+});
+
+test('discovery: a refused request is reported, never read as "no such page"', async () => {
+  const { discover } = await import('../discover.js');
+  const cfg = { pages: {}, search_terms: {} };
+  const all = await discover(cfg, async () => ({ status: 429, text: '<title>Just a moment...</title>', refused: true }));
+  assert.ok(all.refused.includes('/sitemap.xml'));
+  assert.equal(all.templates.product, undefined);
+
+  // Only the sitemap is refused: products come from the collection page.
+  const some = await discover(cfg, async (p) => {
+    if (p === '/collections/all') return { status: 200, text: '<a href="/products/mug">Mug</a><a href="https://x.com/en/products/tee?v=1">Tee</a>' };
+    if (p === '/products/mug.js') return { status: 200, text: JSON.stringify({ title: 'Mug', available: true, variants: [{ id: 1 }] }) };
+    if (p === '/products/tee.js') return { status: 200, text: JSON.stringify({ title: 'Tee', available: true, variants: [{ id: 2 }, { id: 3 }] }) };
+    return { status: 429, text: '', refused: true };
+  });
+  assert.equal(some.templates.product, '/products/tee');
+  assert.equal(some.templates.product_simple, '/products/mug');
+  assert.deepEqual(some.refused, ['/sitemap.xml']);
+});
+
+// ---- repeat check, certainty, duplicates, order ----
+const pwFinding = (over) => ({ ...finding({ source: 'playwright', check: 'J-cart-open', area: 'functional', severity: 'critical', category: 'needs-human', title: 'Cart does not open', page: '/', device: 'mobile-chromium', ...over }), test: 'journey.spec.js › walk', retry: 0, ...(over.retry !== undefined ? { retry: over.retry } : {}) });
+
+/** A run folder with the given findings and test attempts, turned into a report. */
+async function reportFor({ findings = [], results = [], scopes, title = 'walk', extra = {} }) {
+  const { buildReport } = await import('../build-report.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-run-'));
+  fs.mkdirSync(path.join(dir, 'raw', 'findings'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({ store: 'x', scopes: scopes || ['functional'], steps: {} }));
+  fs.writeFileSync(path.join(dir, 'raw', 'findings', 'pw-0.jsonl'), findings.map((f) => JSON.stringify(f)).join('\n') + '\n');
+  const statuses = results.map((r) => r.status);
+  const status = statuses.includes('passed') && statuses.length > 1 ? 'flaky' : statuses.at(-1) === 'passed' ? 'expected' : statuses.at(-1) === 'skipped' ? (statuses.length > 1 ? 'flaky' : 'skipped') : 'unexpected';
+  fs.writeFileSync(path.join(dir, 'raw', 'playwright.json'), JSON.stringify({ suites: [{ title: 'journey.spec.js', specs: [{ title, file: 'journey.spec.js', line: 1, tags: ['@functional', '@ux'], tests: [{ projectName: 'mobile-chromium', status, annotations: [], results }] }] }] }));
+  for (const [f, text] of Object.entries(extra)) fs.writeFileSync(path.join(dir, 'raw', f), text);
+  return buildReport(dir);
+}
+
+test('repeat check: seen on both tries = confirmed, seen on one = flaky and not serious', async () => {
+  const { REPEAT_MARK } = await import('../lib/findings.js');
+  const asked = { status: 'failed', retry: 0, error: { message: `${REPEAT_MARK} 1 finding` } };
+  // The spec file name is dropped from Playwright titles, so findings carry the bare test title too.
+  const t = (f) => ({ ...f, test: 'walk' });
+  const both = await reportFor({ findings: [t(pwFinding({})), t(pwFinding({ retry: 1 }))], results: [asked, { status: 'passed', retry: 1 }] });
+  assert.equal(both.issues.length, 1);
+  assert.equal(both.issues[0].certainty, 'confirmed');
+  assert.equal(both.issues[0].severity, 'critical');
+  assert.equal(both.playwright.flaky, 0, 'a repeat asked for by Narad is not a flaky test');
+  assert.equal(both.playwright.passed, 1);
+
+  const once = await reportFor({ findings: [t(pwFinding({}))], results: [asked, { status: 'passed', retry: 1 }] });
+  assert.equal(once.issues.length, 1);
+  assert.equal(once.issues[0].certainty, 'unstable');
+  assert.equal(once.issues[0].category, 'flaky');
+  assert.equal(once.counts.critical + once.counts.high, 0);
+});
+
+test('repeat check: failed then skipped is "not repeated", never "passed on retry"', async () => {
+  const f = { ...pwFinding({}), test: 'walk' };
+  const r = await reportFor({ findings: [f], results: [{ status: 'failed', retry: 0, error: { message: 'boom' } }, { status: 'skipped', retry: 1 }] });
+  assert.ok(!r.issues.some((i) => /passed on retry/i.test(i.title)));
+  assert.equal(r.issues.find((i) => i.check === 'J-cart-open').certainty, 'once');
+  assert.ok(r.not_tested.some((n) => /could not be repeated/.test(n.reason)));
+});
+
+test('needs-human and flaky findings are counted under "check by hand", not as bugs', async () => {
+  const { countFindings } = await import('../lib/findings.js');
+  const c = countFindings([{ severity: 'high', category: 'bug' }, { severity: 'critical', category: 'needs-human' }, { severity: 'medium', category: 'flaky' }, { severity: 'low', category: 'app' }]);
+  assert.deepEqual(c, { critical: 0, high: 1, medium: 0, low: 1, check: 2 });
+});
+
+test('findings of unselected checks are left out of the report', async () => {
+  const f = (over) => ({ ...pwFinding(over), test: 'walk' });
+  const r = await reportFor({ scopes: ['functional'], findings: [f({ check: 'G-og-image', area: 'seo', title: 'No share image' }), f({ check: 'G-x', title: 'Broken' })], results: [{ status: 'passed', retry: 0 }] });
+  assert.deepEqual(r.issues.map((i) => i.check), ['G-x']);
+});
+
+test('findings: one problem is listed once, functional before code', () => {
+  const f = (over) => finding({ source: 'playwright', area: 'functional', severity: 'high', category: 'needs-human', ...over });
+  const m = mergeFindings([
+    f({ source: 'theme-check', check: 'TC-x', area: 'code', title: 'Syntax' }),
+    f({ check: 'J-menu-nav', same: 'J-menu-nav', title: 'Shopper walk: could not tap the menu', device: 'mobile-chromium' }),
+    f({ check: 'J-menu-nav', same: 'J-menu-nav', title: 'Shopper walk: could not open the menu', device: 'desktop-chromium' }),
+    f({ check: 'G-mobile-menu', title: 'Mobile menu does not open', device: 'mobile-chromium' }),
+    f({ check: 'S-input', title: 'No search', device: 'mobile-chromium' }),
+    f({ check: 'J-search-open', title: 'Shopper walk: could not search', device: 'desktop-chromium' }),
+  ]);
+  assert.deepEqual(m.map((x) => x.area), ['functional', 'functional', 'code']);
+  assert.deepEqual(m[0].devices, ['mobile-chromium', 'desktop-chromium']);
+  assert.ok(m[0].also.includes('G-mobile-menu') || m[0].also.includes('J-menu-nav'));
+});
+
+test('AI review looks at what shoppers see before code warnings', async () => {
+  const { triageIds } = await import('../dashboard/session.js');
+  const code = Array.from({ length: 100 }, (_, i) => ({ id: `C${i}`, area: 'code', severity: 'high' }));
+  const seen = Array.from({ length: 20 }, (_, i) => ({ id: `F${i}`, area: 'functional', severity: 'medium' }));
+  const ids = triageIds([...code, ...seen], 80);
+  assert.equal(ids.length, 80);
+  assert.equal(ids.filter((x) => x.startsWith('F')).length, 20);
+});
+
+test('intake: the theme in a pasted preview link is kept', async () => {
+  const { parseStoreLink } = await import('../lib/intake.js');
+  assert.equal(parseStoreLink('https://shop-x.myshopify.com/?preview_theme_id=193353646404').linkTheme, '193353646404');
+  assert.equal(parseStoreLink('https://www.shop-x.com/?preview_theme_id=193353646404').linkTheme, '193353646404');
+  assert.equal(parseStoreLink('shop-x').linkTheme, undefined);
+});
+
+test('config: --theme works for a store without a saved theme', async () => {
+  const { loadStore } = await import('../lib/config.js');
+  const keep = { ...process.env };
+  for (const k of Object.keys(process.env)) if (/^QA_(OVERRIDE_|THEME_ID)/.test(k)) delete process.env[k];
+  const file = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'stores', 'zz-unit-theme.yml');
+  fs.writeFileSync(file, 'name: zz\naccess: admin\ndomain: zz-unit.myshopify.com\ntheme_type: custom\n');
+  try {
+    assert.throws(() => loadStore('zz-unit-theme', { scopes: ['functional'] }), /preview_theme_id/);
+    assert.equal(loadStore('zz-unit-theme', { scopes: ['functional'], themeId: '150406430762' }).preview_theme_id, '150406430762');
+    process.env.QA_THEME_ID = '150406430762'; // what run-qa.js passes to the browser tests
+    assert.equal(loadStore('zz-unit-theme', { scopes: ['functional'] }).preview_theme_id, '150406430762');
+  } finally {
+    fs.rmSync(file);
+    delete process.env.QA_THEME_ID;
+    Object.assign(process.env, keep);
+  }
+});
+
+test('Claude usage limit is recognised, ordinary errors are not', async () => {
+  const { isUsageLimit } = await import('../lib/claude-headless.js');
+  for (const m of ["claude error: You've hit your 5-hour limit · resets 3pm", 'claude error: Claude AI usage limit reached|1766000000', 'claude error: Credit balance is too low']) assert.ok(isUsageLimit(m), m);
+  for (const m of ['claude exited 1 without a result.', 'No JSON object in Claude output', 'The change exceeds the 50 line limit']) assert.ok(!isUsageLimit(m), m);
+});
+
+test('discovery: collection with products, in-stock product, real search word', async () => {
+  const { discover } = await import('../discover.js');
+  const sm = (k, urls) => [`/sitemap_${k}_1.xml`, urls.map((u) => `<loc>https://x.com${u}</loc>`).join('')];
+  const files = new Map([
+    ['/sitemap.xml', ['products', 'collections'].map((k) => `<loc>https://x.com/sitemap_${k}_1.xml</loc>`).join('')],
+    sm('products', ['/products/gone', '/products/the-blue-anchor']),
+    sm('collections', ['/collections/custom', '/collections/anchors']),
+    ['/collections/custom', '<main>No products</main>'],
+    ['/collections/anchors', '<main><a href="/products/the-blue-anchor">x</a></main>'],
+    ['/products/gone.js', JSON.stringify({ title: 'Gone', available: false, variants: [{}, {}] })],
+    ['/products/the-blue-anchor.js', JSON.stringify({ title: 'The Blue Anchor', available: true, variants: [{}, {}] })],
+  ]);
+  const r = await discover({ pages: {}, search_terms: {} }, async (p) => (files.has(p) ? { status: 200, text: files.get(p) } : { status: 404, text: '' }));
+  assert.equal(r.templates.collection, '/collections/anchors');
+  assert.equal(r.templates.product, '/products/the-blue-anchor');
+  assert.equal(r.search_hit, 'Anchor');
+
+  // Everything sold out: said in the notes, and the search word still comes from a product.
+  files.set('/products/the-blue-anchor.js', JSON.stringify({ title: 'The Blue Anchor', available: false, variants: [{}] }));
+  const s = await discover({ pages: {}, search_terms: {} }, async (p) => (files.has(p) ? { status: 200, text: files.get(p) } : { status: 404, text: '' }));
+  assert.ok(s.notes.some((n) => /in stock/.test(n)));
+  assert.notEqual(s.search_hit, 'a');
+
+  // The sitemap lists only a sold-out product: products of the chosen collection page are tried too.
+  files.set('/sitemap_products_1.xml', '<loc>https://x.com/products/gone</loc>');
+  files.set('/products/the-blue-anchor.js', JSON.stringify({ title: 'The Blue Anchor', available: true, variants: [{}, {}] }));
+  const c = await discover({ pages: {}, search_terms: {} }, async (p) => (files.has(p) ? { status: 200, text: files.get(p) } : { status: 404, text: '' }));
+  assert.equal(c.templates.product, '/products/the-blue-anchor');
+  assert.ok(!c.notes.some((n) => /in stock/.test(n)));
+});
+
+test('errors caused by Narad itself or the preview bar are not store errors', async () => {
+  const { ownNoise } = await import('../../tests/support/noise.js');
+  const m = { beacons: ['https://www.shop-x.com/api/collect'], blocked: [] };
+  assert.ok(ownNoise({ text: 'Failed to load resource: net::ERR_BLOCKED_BY_CLIENT', url: 'https://a.klaviyo.com/x' }, m));
+  assert.ok(ownNoise({ text: 'TypeError: Failed to fetch' }, m), 'fetch failed because the request was blocked');
+  assert.ok(ownNoise({ text: 'x is not defined', url: 'https://cdn.shopify.com/shopifycloud/preview-bar/injector.js' }, m));
+  assert.ok(ownNoise({ text: 'Failed to load resource: the server responded with a status of 404 ()', url: 'https://x.com/a.js' }, m), 'already reported as a failed request');
+  assert.ok(ownNoise({ text: '%c%d font-size:0', url: 'https://challenges.cloudflare.com/cdn-cgi/x' }), 'the check whether the visitor is a robot');
+  assert.ok(!ownNoise({ text: 'TypeError: Failed to fetch' }, { beacons: [], blocked: [] }));
+  assert.ok(!ownNoise({ text: 'cart is not defined', url: 'https://x.com/assets/theme.js' }, m));
+});
+
+test('plain words exist for every check a shopper would notice', async () => {
+  const { plain } = await import('../dashboard/plain.js');
+  const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'tests');
+  const src = ['core', 'support'].flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => fs.readFileSync(path.join(root, d, f), 'utf8'))).join('\n');
+  const ids = [...new Set([...src.matchAll(/check: '([A-Z]\d*-[\w-]+)'/g)].map((x) => x[1]))].filter((c) => /^[AGJLKPCSHUX]-/.test(c));
+  assert.ok(ids.length > 40);
+  assert.deepEqual(ids.filter((check) => plain({ check, title: 'RAW ENGINE TITLE', severity: 'high' }).title.includes('RAW ENGINE')), []);
 });

@@ -27,30 +27,36 @@ export function parseDesignLinks(text) {
   return out;
 }
 
+// Most specific first: "404 page" is not a page template, "Product listing" is not a product.
 const KEYWORDS = [
-  ['home', /\b(home|homepage|landing|index)\b/i],
-  ['product', /\b(product|pdp)\b/i],
-  ['collection', /\b(collection|plp|category|catalog|shop all|listing)\b/i],
-  ['list_collections', /\b(collections list|all collections)\b/i],
-  ['cart', /\b(cart|bag|basket)\b/i],
+  ['not_found', /\b404\b|not found\b/i],
+  ['account_login', /\b(log ?in|sign ?in|account)\b/i],
   ['search', /\bsearch\b/i],
-  ['blog_article', /\b(article|blog post|post)\b/i],
-  ['blog', /\bblog\b/i],
-  ['page', /\b(about|contact|faq|page)\b/i],
-  ['not_found', /\b404|not found\b/i],
-  ['account_login', /\b(login|sign in|account)\b/i],
+  ['list_collections', /\b(collections? list|list of collections|all collections)\b/i],
+  ['collection', /\b(collection|plp|category|catalog(ue)?|shop all|(product )?listing)\b/i],
+  ['product', /\b(product|pdp)\b/i],
+  ['cart', /\b(cart|bag|basket)\b/i],
+  ['blog_article', /\b(article|blog post)\b/i],
+  ['home', /\b(home|homepage|index)\b/i],
+];
+// A hint only: these names fit several store pages, so the user is asked.
+const HINTS = [
+  ['collection', /\b(products|collections|categories|listings)\b/i],
+  ['blog_article', /\b(blog|articles|post)\b(?![\s-]*purchase)/i],
+  ['home', /\blanding\b/i],
+  ['page', /\b(about|contact|faqs?|page|policy|terms)\b/i],
 ];
 
 export const TEMPLATE_KEYS = ['home', 'collection', 'list_collections', 'product', 'cart', 'search', 'page', 'blog_article', 'not_found', 'account_login'];
 
 /** The template a frame name clearly names, or null when the name does not say. */
 export function matchTemplate(name) {
-  for (const [key, re] of KEYWORDS) if (re.test(name || '')) return key === 'blog' ? 'blog_article' : key;
+  for (const [key, re] of KEYWORDS) if (re.test(name || '')) return key;
   return null;
 }
 
 export function guessTemplate(name) {
-  return matchTemplate(name) || 'home';
+  return matchTemplate(name) || HINTS.find(([, re]) => re.test(name || ''))?.[0] || 'home';
 }
 
 export function deviceForWidth(w) {

@@ -7,12 +7,25 @@
 // is given, that path is used and nothing is downloaded.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { parseArgs, die } from './lib/args.js';
-import { loadStore } from './lib/config.js';
+import { loadStore, ROOT } from './lib/config.js';
 import { runShopify } from './lib/shopify-cli.js';
 import { isAgentDuplicate, workThemeDir } from './lib/state.js';
 
 export const PULLED_MARKER = '.qa-pulled';
+
+/** Commit of the theme's own git repository ("-dirty" = uncommitted changes), or null without one. */
+export function ownCommit(dir) {
+  const git = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    // A pulled theme lies inside this tool's repository: that commit says nothing about the theme.
+    if (fs.realpathSync(git('rev-parse', '--show-toplevel')) === fs.realpathSync(ROOT)) return null;
+    return git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain') ? '-dirty' : '');
+  } catch {
+    return null;
+  }
+}
 
 export async function resolveThemePath(cfg, themeId, { refresh = false } = {}) {
   if (cfg.local_theme_path && (!themeId || String(themeId) === String(cfg.preview_theme_id))) {
@@ -28,7 +41,7 @@ export async function resolveThemePath(cfg, themeId, { refresh = false } = {}) {
   const marker = path.join(dir, PULLED_MARKER);
   // An agent duplicate's dir holds the fixer's local edits: never re-pull over it (as before).
   const ownDuplicate = isAgentDuplicate(cfg.slug, id) && fs.existsSync(dir);
-  if ((fs.existsSync(marker) || ownDuplicate) && !refresh) return { path: dir, source: 'cache' };
+  if (ownDuplicate || (fs.existsSync(marker) && !refresh)) return { path: dir, source: 'cache' };
   fs.mkdirSync(dir, { recursive: true });
   fs.rmSync(marker, { force: true }); // only the marker file: theme files are never deleted here
   const res = await runShopify(['theme', 'pull', '--theme', id, '--path', dir, '--no-input'], { cfg });

@@ -1,12 +1,15 @@
 // QA-CHECKLIST.md §7 Search.
-import { test, expect, gotoTemplate, firstVisible, snap } from '../support/fixtures.js';
+import { test, expect, gotoTemplate, firstVisible, snap, storeFetch, noteNotTested } from '../support/fixtures.js';
+import { REFUSED } from '../../scripts/lib/store-fetch.js';
 
 test('search: predictive, results, no-results', { tag: ['@functional'] }, async ({ page, qa }) => {
   test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
 
   // Predictive search API (theme-independent)
-  const api = await page.request.get(`/search/suggest.json?q=${encodeURIComponent(qa.searchHit)}&resources[type]=product`);
-  const apiOk = api.ok() && ((await api.json())?.resources?.results?.products?.length ?? 0) > 0;
+  test.skip(!qa.searchHit, 'No search term known for this store (set search_terms.hit in the store config)');
+  const api = await storeFetch(page, `/search/suggest.json?q=${encodeURIComponent(qa.searchHit)}&resources[type]=product`);
+  if (api.refused) noteNotTested(`Search suggestions: ${REFUSED}`);
+  const apiOk = api.ok && (JSON.parse(api.text)?.resources?.results?.products?.length ?? 0) > 0;
 
   // Predictive search UI
   await gotoTemplate(page, qa, 'home');
@@ -14,11 +17,13 @@ test('search: predictive, results, no-results', { tag: ['@functional'] }, async 
   if (toggle) await toggle.click().catch(() => {});
   const input = await firstVisible(page, qa.sel('search_input'), { timeout: 4000 });
   if (!input) {
-    qa.record({ check: 'S-input', area: 'functional', severity: 'high', category: 'needs-human', title: 'No visible search input in header', page: '/', screenshot: await snap(page, qa, 'search-input') });
+    qa.notFound(toggle ? 'the search box after opening search' : 'a search box or search icon', { check: 'S-input', page: '/', screenshot: await snap(page, qa, 'search-input') });
   } else if (apiOk) {
     await input.pressSequentially(qa.searchHit, { delay: 60 });
     const results = await firstVisible(page, qa.sel('predictive_results'), { timeout: 6000 });
-    if (!results) qa.record({ check: 'S-predictive', area: 'functional', severity: 'medium', category: 'needs-human', title: 'Predictive search shows no dropdown (API returns products)', page: '/', screenshot: await snap(page, qa, 'predictive') });
+    // Suggestions while typing are optional: only a theme that has them can have them broken.
+    const has = await page.evaluate((sel) => !!document.querySelector(`${sel}, predictive-search, [class*="predictive" i], [id*="predictive" i], [aria-autocomplete="list"]`), qa.sel('predictive_results'));
+    if (!results && has) qa.record({ check: 'S-predictive', area: 'functional', severity: 'medium', category: 'needs-human', title: 'Predictive search shows no dropdown (API returns products)', page: '/', screenshot: await snap(page, qa, 'predictive') });
   }
 
   // Results page

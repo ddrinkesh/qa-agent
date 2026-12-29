@@ -9,6 +9,7 @@ import path from 'node:path';
 import lighthouse from 'lighthouse';
 import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 import * as chromeLauncher from 'chrome-launcher';
+import puppeteer from 'puppeteer-core';
 import { chromium } from '@playwright/test';
 import { parseArgs, list, die } from './lib/args.js';
 import { loadStore, budgets as loadBudgets, storefrontUrl } from './lib/config.js';
@@ -16,6 +17,7 @@ import { finding } from './lib/findings.js';
 import { authStatePath, newRunId, runDir as mkRunDir, writeJson } from './lib/state.js';
 import { LIGHTHOUSE_BLOCKED } from './lib/tracking.js';
 import { redact } from './lib/redact.js';
+import { blockWritesPuppeteer } from './lib/write-block.js';
 
 const median = (arr) => {
   const s = [...arr].sort((a, b) => a - b);
@@ -100,14 +102,15 @@ export function budgetFindings(row, b, pagePath, device) {
   return out;
 }
 
-async function cookieHeader(cfg) {
+/** The storefront password cookie for the store's own address, or []. */
+function loginCookies(cfg, url) {
   const file = authStatePath(cfg.slug);
-  if (!fs.existsSync(file)) return null;
+  if (!fs.existsSync(file)) return [];
   const state = JSON.parse(fs.readFileSync(file, 'utf8'));
   // Only the storefront password cookie: other session cookies can pin the preview theme,
   // which would make the "live" comparison measure the preview theme again.
   const c = (state.cookies || []).filter((x) => x.name === 'storefront_digest' && cfg.domain.endsWith(x.domain.replace(/^\./, '')));
-  return c.length ? c.map((x) => `${x.name}=${x.value}`).join('; ') : null;
+  return c.map((x) => ({ name: x.name, value: x.value, url }));
 }
 
 async function psiField(url) {
@@ -140,9 +143,9 @@ export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'd
   runs = Number(runs || cfg.speed.runs || 3);
   // Without a preview theme the 'preview' URL already is the live site: nothing to compare.
   compareLive = cfg.preview_theme_id ? compareLive ?? cfg.speed.compare_live : false;
-  const urls = fs.existsSync(path.join(runDir, 'urls.json')) ? JSON.parse(fs.readFileSync(path.join(runDir, 'urls.json'), 'utf8')).templates : { home: '/', ...cfg.pages, cart: '/cart' };
+  const found = fs.existsSync(path.join(runDir, 'urls.json')) ? JSON.parse(fs.readFileSync(path.join(runDir, 'urls.json'), 'utf8')) : null;
+  const urls = found ? found.templates : { home: '/', ...cfg.pages, cart: '/cart' };
   templates = (templates || cfg.speed.templates).filter((t) => urls[t]);
-  const cookie = await cookieHeader(cfg);
   const lhDir = path.join(runDir, 'raw', 'lighthouse');
   fs.mkdirSync(lhDir, { recursive: true });
 
@@ -151,7 +154,9 @@ export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'd
   // runners have no usable user-namespace sandbox. Set QA_CHROME_SANDBOX=1 where the sandbox works.
   const rows = [];
   const findings = [];
+  let browser;
   try {
+    browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${chrome.port}`, defaultViewport: null });
     for (const template of templates) {
       for (const device of devices) {
         const variants = [{ label: 'preview', url: storefrontUrl(cfg, urls[template]) }];
@@ -161,17 +166,32 @@ export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'd
         for (const v of variants) {
           const results = [];
           for (let i = 0; i < runs; i++) {
-            const flags = { port: chrome.port, output: 'json', logLevel: 'error', onlyCategories: ['performance'], extraHeaders: cookie ? { Cookie: cookie } : undefined, blockedUrlPatterns: LIGHTHOUSE_BLOCKED };
+            const flags = { port: chrome.port, output: 'json', logLevel: 'error', onlyCategories: ['performance'], blockedUrlPatterns: LIGHTHOUSE_BLOCKED };
             // One throwing run (Chrome crash, protocol timeout) must not lose every other row.
             let res;
+            let context;
             try {
-              res = await lighthouse(v.url, flags, device === 'desktop' ? desktopConfig : undefined);
+              // A clean visitor per run: the preview cookie of an earlier run would turn "live" into the preview.
+              context = await browser.createBrowserContext();
+              const page = await context.newPage();
+              // Set on the store's address only: a header would also go to every other site the page loads.
+              const cookies = loginCookies(cfg, v.url);
+              if (cookies.length) await page.setCookie(...cookies);
+              // blockedUrlPatterns cannot tell a POST from a GET, so writes are blocked on the page itself.
+              await blockWritesPuppeteer(page, cfg, { runDir, source: 'lighthouse', hosts: found?.store_hosts });
+              res = await lighthouse(v.url, flags, device === 'desktop' ? desktopConfig : undefined, page);
             } catch (e) {
               results.push({ error: `Lighthouse threw: ${redact(String(e?.message || e))}` });
               continue;
+            } finally {
+              await context?.close().catch(() => {});
             }
             if (!res?.lhr || res.lhr.runtimeError) {
               results.push({ error: res?.lhr?.runtimeError?.message || 'no result' });
+              continue;
+            }
+            if (/\/password\/?$/.test(new URL(res.lhr.finalDisplayedUrl || res.lhr.finalUrl || v.url).pathname)) {
+              results.push({ error: 'the store showed its password page: log in first' });
               continue;
             }
             const summary = summariseLhr(res.lhr);
@@ -211,6 +231,7 @@ export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'd
       }
     }
   } finally {
+    await browser?.disconnect().catch(() => {});
     await chrome.kill();
   }
 

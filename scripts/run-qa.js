@@ -3,24 +3,26 @@
 //   1 load config + secrets  2 guard  3 discover  4 checks  5 (Claude triage)  6 report
 //
 //   npm run qa -- --store <store> [--scope all|functional,a11y,...] [--theme <id>] [--devices mobile,desktop] [--browsers chromium,firefox] [--save-baseline]
+//                 [--resume results/<store>/<run>]   continue an interrupted run (finished steps are kept)
 //
 // Exit codes: 0 run complete (issues may exist) · 1 engine/config error · 2 guard blocked
 //             3 run finished and report written, but one or more steps failed (see run.json)
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { parseArgs, list, die } from './lib/args.js';
 import { loadStore, SCOPES, ROOT } from './lib/config.js';
 import { newRunId, runDir as mkRunDir, writeJson } from './lib/state.js';
 import { redact } from './lib/redact.js';
 import { guard } from './guard-theme.js';
-import { resolveThemePath } from './pull-theme.js';
+import { resolveThemePath, ownCommit } from './pull-theme.js';
 import { themeCheck } from './theme-check.js';
 import { scanTheme } from './security-scan.js';
 import { reviewTheme } from './code-review.js';
 import { runSpeed } from './lighthouse.js';
 import { buildReport } from './build-report.js';
 import { login } from './lib/storefront-auth.js';
+import { discoveryGet } from './lib/store-fetch.js';
 import { discover } from './discover.js';
 import { checkStorefront } from './lib/storefront-guard.js';
 
@@ -36,7 +38,7 @@ if (unknown.length) die(`Unknown scope(s): ${unknown.join(', ')}. Use: all, ${SC
 
 let cfg;
 try {
-  cfg = loadStore(args.store, { scopes });
+  cfg = loadStore(args.store, { scopes, themeId: args.theme });
 } catch (e) {
   die(e.message);
 }
@@ -65,10 +67,29 @@ if (!offline) {
 }
 const liveAudit = target === 'live';
 
-const runId = newRunId();
-const dir = mkRunDir(cfg.slug, runId);
+// --resume <results/store/run>: continue an interrupted run of the same theme and scopes.
+// Steps that finished there ("ok" in run.json, with their output files) are kept, not run again.
+let resumed = null;
+if (args.resume) {
+  const want = path.resolve(ROOT, String(args.resume));
+  const base = path.join(ROOT, 'results', cfg.slug) + path.sep;
+  const old = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(want, 'run.json'), 'utf8'));
+    } catch {
+      return null;
+    }
+  })();
+  if (!want.startsWith(base)) console.warn(`warning: --resume ${args.resume} is not a run of ${cfg.slug}: starting a new run`);
+  else if (!old) console.warn(`warning: --resume ${args.resume} has no run.json: starting a new run`);
+  else if (String(old.theme_id) !== String(themeId || renderedTheme?.id || 'live') || [...old.scopes].sort().join() !== [...scopes].sort().join()) console.warn('warning: the earlier run used another theme or other scopes: starting a new run');
+  else resumed = { dir: want, meta: old };
+}
+
+const runId = resumed ? path.basename(resumed.dir) : newRunId();
+const dir = resumed ? resumed.dir : mkRunDir(cfg.slug, runId);
 fs.mkdirSync(path.join(dir, 'raw', 'findings'), { recursive: true });
-const meta = {
+const meta = resumed ? { ...resumed.meta, resumed_at: [...(resumed.meta.resumed_at || []), new Date().toISOString()], finished_at: undefined } : {
   store: cfg.slug,
   store_name: cfg.name,
   theme_id: themeId || renderedTheme?.id || 'live',
@@ -85,7 +106,36 @@ const saveMeta = () => writeJson(path.join(dir, 'run.json'), meta);
 saveMeta();
 console.log(`Run ${runId} → ${path.relative(ROOT, dir)}`);
 
+// Output files that prove a step finished (used when resuming).
+const STEP_FILES = {
+  playwright: () => ['raw/playwright.json'],
+  static: () => [scopes.includes('security') && 'raw/security.json', scopes.includes('code') && 'raw/code-review.json', scopes.includes('code') && 'raw/theme-check.json'].filter(Boolean),
+  discover: () => ['urls.json'],
+  speed: () => ['raw/speed.json'],
+};
+const finished = (name) => meta.steps[name]?.status === 'ok' && (STEP_FILES[name]?.() || []).every((f) => fs.existsSync(path.join(dir, f)));
+
+/** Before a step runs again in a resumed run: move its partial output aside so findings are not counted twice. */
+function setAside(name) {
+  if (!resumed || name !== 'playwright') return;
+  const stale = path.join(dir, 'raw', `stale-${Date.now()}`);
+  const move = (from) => {
+    if (!fs.existsSync(from)) return;
+    fs.mkdirSync(stale, { recursive: true });
+    fs.renameSync(from, path.join(stale, path.basename(from)));
+  };
+  const fdir = path.join(dir, 'raw', 'findings');
+  for (const f of fs.readdirSync(fdir)) if (/^pw-.*\.jsonl$/.test(f)) move(path.join(fdir, f));
+  move(path.join(dir, 'raw', 'playwright.json'));
+  move(path.join(dir, 'raw', 'playwright.log'));
+}
+
 async function step(name, fn) {
+  if (resumed && finished(name)) {
+    console.log(`  ${name}: kept from the interrupted attempt`);
+    return;
+  }
+  setAside(name);
   const t0 = Date.now();
   try {
     const r = await fn();
@@ -99,7 +149,7 @@ async function step(name, fn) {
 
 function runPlaywright() {
   const grep = browserScopes.flatMap((s) => TAGS[s]).join('|');
-  const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_TARGET: target, QA_WORKERS: process.env.QA_WORKERS || (liveAudit ? '2' : '4'), QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
+  const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_TARGET: target, QA_WORKERS: process.env.QA_WORKERS || (liveAudit ? '2' : '4'), QA_SCOPES: scopes.join(','), QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
   const log = fs.createWriteStream(path.join(dir, 'raw', 'playwright.log'));
   return new Promise((resolve, reject) => {
     const child = spawn('npx', ['playwright', 'test', '--grep', grep], { cwd: ROOT, env });
@@ -125,22 +175,17 @@ function runPlaywright() {
 
 // 3+4. Checks. Static checks run alongside Playwright; Lighthouse runs last, alone,
 // so CPU load from other checks does not distort the lab numbers.
+if (resumed) console.log(`Resuming: ${Object.keys(meta.steps).filter(finished).join(', ') || 'no step'} already done`);
 const parallel = [];
 if (browserScopes.length) parallel.push(step('playwright', runPlaywright));
 
 if (scopes.includes('code') || scopes.includes('security')) {
   parallel.push(
     step('static', async () => {
-      const tp = await resolveThemePath(cfg, themeId);
+      const tp = await resolveThemePath(cfg, themeId, { refresh: true }); // yesterday's download is not today's theme
       meta.theme_path = path.relative(ROOT, tp.path) || tp.path;
       meta.theme_source = tp.source;
-      try {
-        meta.commit = execFileSync('git', ['-C', tp.path, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-        const dirty = execFileSync('git', ['-C', tp.path, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-        if (dirty) meta.commit += '-dirty';
-      } catch {
-        meta.commit = tp.source === 'local' ? 'no-git' : `pulled-${new Date().toISOString().slice(0, 10)}`;
-      }
+      meta.commit = ownCommit(tp.path) || (tp.source === 'local' ? 'no-git' : `pulled-${new Date().toISOString().slice(0, 10)}`);
       if (scopes.includes('security')) {
         const sec = scanTheme(tp.path, { apps: cfg.apps });
         writeJson(path.join(dir, 'raw', 'security.json'), sec);
@@ -167,13 +212,9 @@ if (scopes.includes('speed')) {
   // Speed-only runs: no Playwright global setup ran, so log in and discover here.
   if (!fs.existsSync(path.join(dir, 'urls.json'))) {
     await step('discover', async () => {
-      const s = await login(cfg);
+      const s = await login(cfg, { runDir: dir });
       try {
-        const get = async (p) => {
-          const r = await s.context.request.get(p, { maxRedirects: 3, timeout: 30_000 });
-          return { status: r.status(), text: await r.text() };
-        };
-        writeJson(path.join(dir, 'urls.json'), { ...(await discover(cfg, get)), theme_id: themeId, protected: s.protected });
+        writeJson(path.join(dir, 'urls.json'), { ...(await discover(cfg, discoveryGet(s))), theme_id: themeId, protected: s.protected, store_hosts: s.store_hosts, store_origin: s.store_origin });
       } finally {
         await s.browser.close();
       }
@@ -191,7 +232,7 @@ saveMeta();
 // 6. Report (draft; Claude triage finalises)
 const report = buildReport(dir);
 console.log(`\nScores: ${Object.entries(report.scores).map(([k, v]) => `${k} ${v ?? 'n/a'}`).join(' · ')}`);
-console.log(`Issues: Critical ${report.counts.critical} · High ${report.counts.high} · Medium ${report.counts.medium} · Low ${report.counts.low} · needs-human ${report.needs_human.length}`);
+console.log(`Issues: Critical ${report.counts.critical} · High ${report.counts.high} · Medium ${report.counts.medium} · Low ${report.counts.low} · check by hand ${report.counts.check}`);
 console.log(`Draft report: ${path.relative(ROOT, path.join(dir, 'report.md'))}`);
 console.log(`Data:         ${path.relative(ROOT, path.join(dir, 'report.json'))}`);
 const failedSteps = Object.entries(meta.steps).filter(([, v]) => v.status !== 'ok');
