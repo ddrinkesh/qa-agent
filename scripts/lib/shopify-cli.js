@@ -1,9 +1,10 @@
 // Thin wrapper around the Shopify CLI. The token is passed through env
 // (SHOPIFY_CLI_THEME_TOKEN), never as a command-line argument, so it does not
 // show up in process lists or logs.
-import { spawn } from 'node:child_process';
 import { secret } from './config.js';
 import { redact } from './redact.js';
+import { spawnCommand } from './platform.js';
+import { killTree } from './procs.js';
 
 export function runShopify(args, { cfg, cwd, timeoutMs = 10 * 60_000, input } = {}) {
   const env = { ...process.env, SHOPIFY_CLI_NO_ANALYTICS: '1', NO_COLOR: '1' };
@@ -13,7 +14,7 @@ export function runShopify(args, { cfg, cwd, timeoutMs = 10 * 60_000, input } = 
     if (cfg.domain) env.SHOPIFY_FLAG_STORE = cfg.domain;
   }
   return new Promise((resolve) => {
-    const child = spawn('shopify', [...args, '--no-color'], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnCommand('shopify', [...args, '--no-color'], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     // On timeout: SIGTERM, then SIGKILL after 10 s if the CLI ignores it. The result says "timed out".
@@ -21,8 +22,8 @@ export function runShopify(args, { cfg, cwd, timeoutMs = 10 * 60_000, input } = 
     let killTimer;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGTERM');
-      killTimer = setTimeout(() => child.kill('SIGKILL'), 10_000);
+      killTree(child);
+      killTimer = setTimeout(() => killTree(child, 'SIGKILL'), 10_000);
     }, timeoutMs);
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));

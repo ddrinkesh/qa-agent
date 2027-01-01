@@ -72,7 +72,7 @@ local_theme_path: ../client-y-theme
 Start it with the **Narad** desktop icon or the `qa` command. Each PC runs its own copy. One-time install on each PC:
 
 ```bash
-npm run install-launcher        # adds `qa` (~/.local/bin) and the desktop icon
+npm run install-launcher        # adds the `qa` command and the desktop icon (Linux, macOS, Windows)
 qa                              # this PC only: http://localhost:4317/
 ```
 

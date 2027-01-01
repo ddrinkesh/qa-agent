@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ROOT } from '../lib/config.js';
+import { PLAYWRIGHT, ROOT } from '../lib/config.js';
 import { buildReport } from '../build-report.js';
 
 let failed = 0;
@@ -27,7 +27,7 @@ async function scenario(mode, basePort, grep) {
     const env = { ...process.env, QA_BASE_URL: `http://localhost:${port}`, QA_STORE: 'selftest', QA_RUN_DIR: dir, QA_THEME_ID: '123456789', QA_DEVICES: 'desktop', QA_BROWSERS: 'chromium' };
     let out = '';
     await new Promise((resolve) => {
-      const pw = spawn('npx', ['playwright', 'test', '--grep', grep, '--reporter=json'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'inherit'] });
+      const pw = spawn(process.execPath, [PLAYWRIGHT, 'test', '--grep', grep, '--reporter=json'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'inherit'] });
       pw.stdout.on('data', (d) => (out += d));
       pw.on('close', resolve);
     });

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs, list, die } from './lib/args.js';
-import { loadStore, SCOPES, ROOT } from './lib/config.js';
+import { loadStore, SCOPES, PLAYWRIGHT, ROOT } from './lib/config.js';
 import { newRunId, runDir as mkRunDir, writeJson } from './lib/state.js';
 import { redact } from './lib/redact.js';
 import { guard } from './guard-theme.js';
@@ -158,7 +158,7 @@ function runPlaywright() {
   const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_TARGET: target, QA_WORKERS: process.env.QA_WORKERS || (liveAudit ? '2' : '4'), QA_SCOPES: scopes.join(','), QA_PAGES: pages.join(','), QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
   const log = fs.createWriteStream(path.join(dir, 'raw', 'playwright.log'));
   return new Promise((resolve, reject) => {
-    const child = spawn('npx', ['playwright', 'test', '--grep', grep], { cwd: ROOT, env });
+    const child = spawn(process.execPath, [PLAYWRIGHT, 'test', '--grep', grep], { cwd: ROOT, env });
     let tail = '';
     const onData = (d) => {
       const s = redact(String(d));

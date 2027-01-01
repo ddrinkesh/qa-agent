@@ -1,0 +1,3 @@
+# The same line endings on every system: bash and git hooks do not run with Windows line endings.
+* text=auto eol=lf
+*.cmd text eol=crlf

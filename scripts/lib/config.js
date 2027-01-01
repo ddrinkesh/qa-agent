@@ -4,8 +4,10 @@ import path from 'node:path';
 import * as yaml from 'js-yaml';
 import dotenv from 'dotenv';
 import { registerSecret, SECRET_PATTERNS } from './redact.js';
+import { here } from './platform.js';
 
-export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+export const ROOT = path.resolve(here(import.meta.url), '..', '..');
+export const PLAYWRIGHT = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js'); // started with node: `npx` is not a program on Windows
 export const ENV_FILE = path.join(ROOT, '.env'); // this PC's secrets, gitignored
 dotenv.config({ path: ENV_FILE, quiet: true });
 

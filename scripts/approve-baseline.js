@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { parseArgs, list, die } from './lib/args.js';
-import { loadStore, ROOT } from './lib/config.js';
+import { loadStore, PLAYWRIGHT, ROOT } from './lib/config.js';
 import { newRunId, runDir } from './lib/state.js';
 import { guard } from './guard-theme.js';
 import { checkStorefront } from './lib/storefront-guard.js';
@@ -22,7 +22,7 @@ if (!g.ok) die(g.message, g.code);
 const templates = list(args.templates);
 const grep = templates.length ? `@design.*(${templates.join('|')})|visual: (${templates.join('|')})$` : '@design';
 const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: runDir(cfg.slug, `${newRunId()}-baseline`), QA_THEME_ID: String(cfg.preview_theme_id), QA_BROWSERS: 'chromium' };
-const r = spawnSync('npx', ['playwright', 'test', '--grep', grep, '--update-snapshots=all'], { cwd: ROOT, env, stdio: 'inherit' });
+const r = spawnSync(process.execPath, [PLAYWRIGHT, 'test', '--grep', grep, '--update-snapshots=all'], { cwd: ROOT, env, stdio: 'inherit' });
 
 let who = 'unknown';
 try {

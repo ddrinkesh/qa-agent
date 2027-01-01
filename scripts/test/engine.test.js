@@ -16,6 +16,7 @@ import { reviewTheme } from '../code-review.js';
 import { finding, mergeFindings, areaScore } from '../lib/findings.js';
 import { parseArgs } from '../lib/args.js';
 import { renderHtml } from '../pdf-report.js';
+import { here } from '../lib/platform.js';
 
 // Fake secrets built at runtime so this file never trips the repo secret scan.
 const FAKE_SHOPIFY = 'shp' + 'at_' + 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6';
@@ -145,7 +146,7 @@ test('hook (files): .env, settings_data, theme files outside duplicates, secrets
   assert.equal(checkFile('Read', { file_path: path.join(dir, 'clone/assets/a.css') }, env), null);
 
   // Input that cannot be read is refused, like in the Bash hook.
-  const hook = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'hooks', 'guard-files.js');
+  const hook = path.join(here(import.meta.url), '..', 'hooks', 'guard-files.js');
   assert.equal(spawnSync(process.execPath, [hook], { input: 'not json' }).status, 2);
 });
 
@@ -448,7 +449,7 @@ test('config: report only looks at the live site or one theme, and no store file
   const { guard } = await import('../guard-theme.js');
   const keep = { ...process.env };
   for (const k of Object.keys(process.env)) if (/^QA_(OVERRIDE_|THEME_ID)/.test(k)) delete process.env[k];
-  const file = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'stores', 'zz-unit-report.yml');
+  const file = path.join(here(import.meta.url), '..', '..', 'stores', 'zz-unit-report.yml');
   fs.writeFileSync(file, 'name: zz\naccess: admin\ndomain: zz-unit.myshopify.com\ntheme_type: custom\npreview_theme_id: 123456789\nlocal_theme_path: ../somewhere\ndev_store: true\ncheckout_mode: full_bogus\n');
   try {
     Object.assign(process.env, { QA_OVERRIDE_REPORT_ONLY: '1', QA_OVERRIDE_DOMAIN: 'www.client.com', QA_OVERRIDE_PREVIEW_THEME_ID: '' });
@@ -468,7 +469,7 @@ test('config: --theme works for a store without a saved theme', async () => {
   const { loadStore } = await import('../lib/config.js');
   const keep = { ...process.env };
   for (const k of Object.keys(process.env)) if (/^QA_(OVERRIDE_|THEME_ID)/.test(k)) delete process.env[k];
-  const file = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'stores', 'zz-unit-theme.yml');
+  const file = path.join(here(import.meta.url), '..', '..', 'stores', 'zz-unit-theme.yml');
   fs.writeFileSync(file, 'name: zz\naccess: admin\ndomain: zz-unit.myshopify.com\ntheme_type: custom\n');
   try {
     assert.throws(() => loadStore('zz-unit-theme', { scopes: ['functional'] }), /preview_theme_id/);
@@ -533,7 +534,7 @@ test('errors caused by Narad itself or the preview bar are not store errors', as
 
 test('plain words exist for every check a shopper would notice', async () => {
   const { plain } = await import('../dashboard/plain.js');
-  const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'tests');
+  const root = path.join(here(import.meta.url), '..', '..', 'tests');
   const src = ['core', 'support'].flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => fs.readFileSync(path.join(root, d, f), 'utf8'))).join('\n');
   const ids = [...new Set([...src.matchAll(/check: '([A-Z]\d*-[\w-]+)'/g)].map((x) => x[1]))].filter((c) => /^[AGJLKPCSHUX]-/.test(c));
   assert.ok(ids.length > 40);

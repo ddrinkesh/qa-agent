@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { redact } from './redact.js';
+import { toPosix } from './platform.js';
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 export const CATEGORIES = ['bug', 'flaky', 'app', 'content', 'platform', 'needs-human'];
@@ -30,7 +31,7 @@ export function finding(f) {
     category: CATEGORIES.includes(f.category) ? f.category : 'needs-human',
     page: f.page,
     device: f.device,
-    file: f.file,
+    file: toPosix(f.file),
     line: f.line,
     evidence: f.evidence === undefined ? undefined : redact(typeof f.evidence === 'string' ? f.evidence : JSON.stringify(f.evidence)).slice(0, 2000),
     expected: f.expected,
@@ -38,7 +39,7 @@ export function finding(f) {
     steps: f.steps,
     fix: f.fix,
     safe_fix: !!f.safe_fix,
-    screenshot: f.screenshot,
+    screenshot: toPosix(f.screenshot),
     wcag: f.wcag,
     certainty: f.certainty,
   };

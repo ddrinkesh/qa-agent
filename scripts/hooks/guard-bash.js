@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Claude Code PreToolUse hook (Bash). Enforces CLAUDE.md hard rules at the harness level,
+// Claude Code PreToolUse hook (Bash, and PowerShell on Windows). Enforces CLAUDE.md hard rules at the harness level,
 // so a rule is not only a written instruction. Exit 2 = block; stderr is shown to Claude.
 import fs from 'node:fs';
 import path from 'node:path';
-import { check as checkFile } from './guard-files.js';
+import { check as checkFile, systemPath } from './guard-files.js';
+import { IS_WIN, here, isMain } from '../lib/platform.js';
 
-const ROOT = fs.realpathSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..'));
+const ROOT = fs.realpathSync.native(path.resolve(here(import.meta.url), '..', '..'));
 const THEME_DIRS = '(?:work|sections|snippets|templates|layout|assets|config|locales|blocks)';
 
 // The colon form ("theme:push") and "npx @shopify/cli theme push" are the same command.
@@ -38,16 +39,40 @@ export const RULES = [
   { re: /\bnode\s+scripts\/safe-push\.js\b[^;&|]*--(live|allow-live|publish)\b/, why: 'Rule 1.' },
 ];
 
+// The same rules in PowerShell words (any upper/lower case).
+const PS_RULES = [
+  { re: /\b(get-childitem|get-item|gci|gi|dir|ls)\s+([^;|&]*\s)?['"]?env:/i, why: 'Rule 3: printing the environment would expose tokens.' },
+  { re: /\bGetEnvironmentVariables?\b/i, why: 'Rule 3: printing the environment would expose tokens.' },
+  { re: /\$(\{env:|env:)\w*(TOKEN|PASSWORD|SECRET|KEY)\w*(?!\w*\}?\s*=)/i, why: 'Rule 3: never print secrets.' },
+  { re: new RegExp(`\\b(?:remove-item|ri|del|erase|rd|rmdir|rm)\\s[^;&|]*\\b${THEME_DIRS}(/|['"\\s]|$)`, 'i'), why: 'Rule 6: never delete theme files; propose deletion in the report.' },
+  { re: /\.liquid\b.*\|\s*(remove-item|ri|del|erase|rm)\b/i, why: 'Rule 6: never delete theme files; propose deletion in the report.' },
+  { re: /\b(set-content|add-content|clear-content|out-file|copy-item|move-item|sc|ac|cpi|mi)\b[^;&|]*settings_data\.json/i, why: 'Fix policy: settings_data.json values are never changed by the agent.' },
+  { re: /\b(invoke-webrequest|invoke-restmethod|iwr|irm)\b[^;&|]*\/admin\/api\//i, why: 'Rule 5: no direct Admin API calls; store settings and content are read-only for the agent.' },
+];
+const PS_WRITE = /^(set-content|add-content|clear-content|out-file|tee-object|copy-item|move-item|rename-item|new-item|sc|ac|clc|cpi|copy|mi|move|ren|rni|ni)$/i;
+
 // Theme clones live in work/. Pushing them, or opening pull requests from them, is done only
 // by the dashboard's "Send fixes to GitHub" button after a person confirms (rule 1).
 const PUSH = /\bgit(\s+-[cC]\s+\S+|\s+--?[\w-]+(=\S+)?)*\s+push\b|\bgh\s+pr\s+create\b/;
 
+/** Absolute path of a name in a command run in `cwd`. */
+const at = (cwd, p) => {
+  const base = systemPath(cwd || ROOT);
+  const abs = IS_WIN && /^\/[a-z](\/|$)/i.test(p) ? systemPath(p) : systemPath(path.resolve(base, p));
+  try {
+    return fs.realpathSync.native(abs);
+  } catch {
+    return abs;
+  }
+};
 const unquote = (s) => s.replace(/^['"]|['"]$/g, '');
 /** Files a command writes in place: redirects, tee, sed -i, cp/mv targets. */
 function writtenFiles(cmd) {
   const out = [...cmd.matchAll(/(?<![=<>-])>{1,2}\s*([^\s;&|<>()]+)/g)].map((m) => m[1]);
   for (const part of cmd.split(/[;&|\n]+/)) {
     const words = (part.match(/'[^']*'|"[^"]*"|\S+/g) || []).map(unquote);
+    const ps = words.findIndex((w) => PS_WRITE.test(w));
+    if (ps >= 0) out.push(...words.slice(ps + 1).filter((w) => /[\\/]/.test(w) && !w.startsWith('-')));
     const at = words.findIndex((w) => /^(sed|perl|tee|truncate|cp|mv|install)$/.test(w));
     if (at < 0) continue;
     const args = words.slice(at + 1).filter((w) => !w.startsWith('-'));
@@ -60,23 +85,30 @@ function writtenFiles(cmd) {
 }
 
 export function check(command, cwd = '') {
-  const cmd = String(command || '');
-  for (const r of RULES) if (r.re.test(cmd)) return r.why;
+  // shopify.cmd, GIT.EXE and shopify are the same program on Windows; macOS ignores case too.
+  const cmd = String(command || '').replace(/\b(shopify|git|gh|npx|node|curl)(\.(?:cmd|exe|ps1))?(?=[\s'"]|$)/gi, (_, name) => name.toLowerCase());
+  const why = checkText(cmd, cwd);
+  // The rules are written with "/". On Windows a path can also be written with "\".
+  return why || (IS_WIN && cmd.includes('\\') ? checkText(cmd.replaceAll('\\', '/'), cwd) : null);
+}
+
+function checkText(cmd, cwd) {
+  for (const r of [...RULES, ...PS_RULES]) if (r.re.test(cmd)) return r.why;
   // Text handed to a program (<<'E' ... E) is not a command: only the lines around it are read below.
   const own = cmd.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\n|$)/g, '$3');
-  if (/(^|[\s/'"=<@:])\.env(?![\w.-]*example)(\.[\w-]+)?(?=$|[\s'";&|)<>:])/.test(own.replace(/--exclude(-dir)?[= ]\S+/g, ''))) return 'Rule 3: never read or copy .env. Scripts read secrets from env themselves.';
+  if (/(^|[\s/'"=<@:])\.env(?![\w.-]*example)(\.[\w-]+)?(?=$|[\s'";&|)<>:])/i.test(own.replace(/--exclude(-dir)?[= ]\S+/g, ''))) return 'Rule 3: never read or copy .env. Scripts read secrets from env themselves.';
   if (PUSH.test(own)) {
-    const dirs = [cwd, ...[...own.matchAll(/(?:\bcd|\s-C)\s+(\S+)/g)].map((m) => unquote(m[1]))].filter(Boolean).map((d) => path.resolve(cwd || ROOT, d) + path.sep);
+    const dirs = [cwd, ...[...own.matchAll(/(?:\bcd|\s-C)\s+(\S+)/g)].map((m) => unquote(m[1]))].filter(Boolean).map((d) => at(cwd, d) + path.sep);
     if (dirs.some((d) => !d.startsWith(ROOT + path.sep) || d.startsWith(path.join(ROOT, 'work') + path.sep))) return 'Rule 1: never push a theme from a Claude session. The dashboard button does it after a person confirms.';
   }
   for (const f of writtenFiles(own)) {
-    const why = checkFile('Write', { file_path: path.resolve(cwd || ROOT, f) }, {});
+    const why = checkFile('Write', { file_path: at(cwd, f) }, {});
     if (why) return why;
   }
   return null;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   let input = {};
   try {
     input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');

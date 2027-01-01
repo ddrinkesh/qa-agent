@@ -9,6 +9,7 @@ import { reviewTheme } from '../code-review.js';
 import { redact, redactDeep, registerSecret } from '../lib/redact.js';
 import { newWarningsOf } from '../theme-check.js';
 import { ownCommit } from '../pull-theme.js';
+import { here } from '../lib/platform.js';
 
 const theme = (files) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-static-'));
@@ -74,6 +75,6 @@ test('theme check: a second copy of a known warning is new', () => {
 });
 
 test('commit in the report is the theme\'s own, never the commit of this tool', () => {
-  const inside = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures');
+  const inside = path.join(here(import.meta.url), 'fixtures');
   assert.equal(ownCommit(inside), null);
 });

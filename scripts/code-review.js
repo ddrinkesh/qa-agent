@@ -8,6 +8,7 @@ import path from 'node:path';
 import { parseArgs, list, die } from './lib/args.js';
 import { finding } from './lib/findings.js';
 import { themeFiles, isMinified, lineAt, scriptBlocks, activeCode } from './lib/theme-files.js';
+import { isMain } from './lib/platform.js';
 
 export const LIMITS = { section: 300, snippet: 150, block: 150, js: 400, sectionCss: 300 };
 
@@ -166,7 +167,7 @@ export function reviewTheme(root, { files = [] } = {}) {
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   if (!args.path) die('Usage: node scripts/code-review.js --path <theme_dir> [--files a,b] [--out file.json]');
   const res = reviewTheme(path.resolve(args.path), { files: list(args.files) });

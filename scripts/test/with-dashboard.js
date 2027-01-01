@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT, loadStore } from '../lib/config.js';
 import { freePort } from './free-port.js';
+import { envWithPath, writeStub } from './stub.js';
 
 const firstLine = (child) => new Promise((resolve, reject) => { child.stdout.once('data', (d) => resolve(String(d))); child.once('exit', (code) => reject(new Error(`stopped (exit ${code})`))); });
 const mockStore = (port, extra) => spawn(process.execPath, [path.join(ROOT, 'scripts', 'test', 'mock-store.js'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...extra } });
@@ -21,14 +22,11 @@ export async function withDashboard({ mock: mockEnv = {}, env: more = {}, claude
   const write = (file, data) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, data));
   for (const d of ['scripts', 'budgets', 'tests', 'assets', 'package.json', 'playwright.config.js']) fs.cpSync(path.join(ROOT, d), at(d), { recursive: true });
   write(at('stores', 'selftest.yml'), fs.readFileSync(path.join(ROOT, 'stores', 'selftest.yml')));
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'));
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'), 'junction');
   write(at('.qa-state', 'dashboard', 'profile.json'), JSON.stringify({ name: 'Tester' }));
   const [storePort, port] = [await freePort(), await freePort()];
-  if (claude) {
-    write(at('stubs', 'claude'), `#!/usr/bin/env node\n${claude}`);
-    fs.chmodSync(at('stubs', 'claude'), 0o755);
-  }
-  const env = { ...process.env, PATH: `${at('stubs')}:${process.env.PATH}`, ...more, QA_BASE_URL: `http://127.0.0.1:${storePort}` };
+  if (claude) writeStub(at('stubs'), 'claude', claude);
+  const env = { ...envWithPath(at('stubs')), ...more, QA_BASE_URL: `http://127.0.0.1:${storePort}` };
   for (const k of ['QA_DASHBOARD_DIR', 'QA_THEME_ID', 'QA_LAUNCHER']) delete env[k];
   const mock = mockStore(storePort, mockEnv);
   const server = spawn(process.execPath, [at('scripts', 'dashboard', 'server.js'), '--port', String(port)], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });

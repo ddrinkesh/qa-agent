@@ -9,6 +9,7 @@ import { chromium } from '@playwright/test';
 import { redact } from './lib/redact.js';
 import { isUncertain } from './lib/findings.js';
 import { AREA_NAMES, testName, whyNot } from './dashboard/plain.js';
+import { here } from './lib/platform.js';
 
 const esc = (s) =>
   redact(String(s ?? ''))
@@ -47,7 +48,7 @@ function img(file, cls = 'shot') {
 
 // Company logo for the report cover. Reports are client-facing, so they carry the
 // Dynamic Dreamz brand; if the file is missing the cover falls back to plain text.
-const LOGO_FILE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'assets', 'dynamic-dreamz-logo.svg');
+const LOGO_FILE = path.join(here(import.meta.url), '..', 'assets', 'dynamic-dreamz-logo.svg');
 function logo() {
   try {
     return `<img class="logo" alt="Dynamic Dreamz" src="data:image/svg+xml;base64,${fs.readFileSync(LOGO_FILE).toString('base64')}">`;
@@ -68,7 +69,7 @@ function scoreRow(label, v, before) {
 }
 
 // Narad's line drawing for the cover, the same one as on the dashboard. Without the file the cover has only text.
-const NARAD_FILE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'assets', 'narad-line-drawing.svg');
+const NARAD_FILE = path.join(here(import.meta.url), '..', 'assets', 'narad-line-drawing.svg');
 const narad = () => (fs.existsSync(NARAD_FILE) ? `<img class="narad" alt="" src="data:image/svg+xml;base64,${fs.readFileSync(NARAD_FILE).toString('base64')}">` : '');
 
 /** The scale on the cover: one line for each finding, in the colour of its severity. */
@@ -79,7 +80,7 @@ function scale(counts) {
 }
 
 // The dashboard's font, inside the file: reports are read without a network.
-const FONT_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), 'dashboard', 'public', 'fonts');
+const FONT_DIR = path.join(here(import.meta.url), 'dashboard', 'public', 'fonts');
 const fonts = () => [500, 600, 700].flatMap((w) => [['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212'], ['latin-ext', 'U+0100-02BA,U+1E00-1E9F,U+20A0-20AB']].map(([set, range]) => {
   const file = path.join(FONT_DIR, `bai-jamjuree-${w}-${set}.woff2`);
   return fs.existsSync(file) ? `@font-face{font-family:"Bai Jamjuree";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(file).toString('base64')}) format("woff2");unicode-range:${range}}` : '';

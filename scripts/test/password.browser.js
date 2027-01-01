@@ -13,6 +13,9 @@ import { saveEnvValue, envFileValue } from '../lib/env-file.js';
 import { LOCKED } from '../lib/storefront-auth.js';
 import { redact, registerSecret } from '../lib/redact.js';
 
+import { IS_WIN } from '../lib/platform.js';
+import { envWithPath, writeStub } from './stub.js';
+
 const firstLine = (child) => new Promise((resolve, reject) => {
   child.stdout.once('data', (d) => resolve(String(d)));
   child.once('exit', (code) => reject(new Error(`stopped (exit ${code})`)));
@@ -24,7 +27,7 @@ test('env file: one value changes, everything else stays, or nothing is written'
   const file = path.join(dir, 'env');
   try {
     saveEnvValue('A_PASSWORD', 'first', file);
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'a new file is private');
+    if (!IS_WIN) assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'a new file is private'); // Windows: the folder decides
     const head = '# my notes\r\nTOKEN=abc # note\nexport A_PASSWORD = old\n\nLAST="x y"';
     for (const pw of ['plain', "it's", 'a#b $& $1 "q"', 'back\\slash', ' inner  space'.trim(), 'पासवर्ड', '`tick`']) {
       fs.writeFileSync(file, head, { mode: 0o640 });
@@ -37,7 +40,7 @@ test('env file: one value changes, everything else stays, or nothing is written'
       assert.equal(envFileValue('B_PASSWORD', file), pw);
       const text = fs.readFileSync(file, 'utf8');
       assert.ok(text.startsWith('# my notes\r\nTOKEN=abc # note\n') && text.includes('\n\nLAST="x y"\nB_PASSWORD='), 'other lines are untouched');
-      assert.equal(fs.statSync(file).mode & 0o777, 0o640, 'the file keeps its access rights');
+      if (!IS_WIN) assert.equal(fs.statSync(file).mode & 0o777, 0o640, 'the file keeps its access rights');
     }
     // All three quote characters: cannot be written so that it reads back the same.
     const before = fs.readFileSync(file, 'utf8');
@@ -67,11 +70,10 @@ test('password box: asked before the upload, only a working password is saved, n
   const write = (file, data) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, data));
   for (const d of ['scripts', 'budgets', 'tests', 'package.json']) fs.cpSync(path.join(ROOT, d), at(d), { recursive: true });
   write(at('stores', 'selftest.yml'), fs.readFileSync(path.join(ROOT, 'stores', 'selftest.yml')));
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'));
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'), 'junction');
   const envText = '# keep me\nOTHER=1\n';
   write(at('.env'), envText);
-  write(at('bin', 'shopify'), '#!/bin/sh\necho "preview step reached" >&2\nexit 1\n');
-  fs.chmodSync(at('bin', 'shopify'), 0o755);
+  writeStub(at('bin'), 'shopify', "console.error('preview step reached'); process.exitCode = 1;");
   // A run that was cut off after the download: the server continues it with "Connect to store".
   const clone = at('work', 'selftest', 'clone-1');
   write(path.join(clone, 'layout', 'theme.liquid'), 'x');
@@ -88,7 +90,7 @@ test('password box: asked before the upload, only a working password is saved, n
   write(at('.qa-state', 'dashboard', 'profile.json'), JSON.stringify({ name: 'Tester' }));
 
   const [storePort, port] = [randomPort(), randomPort() + 1000];
-  const env = { ...process.env, PATH: `${at('bin')}:${process.env.PATH}`, QA_BASE_URL: `http://127.0.0.1:${storePort}` };
+  const env = { ...envWithPath(at('bin')), QA_BASE_URL: `http://127.0.0.1:${storePort}` };
   for (const k of ['SELFTEST_STOREFRONT_PASSWORD', 'QA_DASHBOARD_DIR', 'QA_THEME_ID']) delete env[k];
   const mock = spawn(process.execPath, [path.join(ROOT, 'scripts', 'test', 'mock-store.js'), String(storePort)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, MOCK_LOCKED: '1' } });
   const start = () => spawn(process.execPath, [at('scripts', 'dashboard', 'server.js'), '--port', String(port)], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });

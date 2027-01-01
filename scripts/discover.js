@@ -8,6 +8,7 @@ import { parseArgs, die } from './lib/args.js';
 import { loadStore } from './lib/config.js';
 import { writeJson } from './lib/state.js';
 import { discoveryGet } from './lib/store-fetch.js';
+import { isMain } from './lib/platform.js';
 
 export const sitemapLocs = (xml) => [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
 export const toPath = (u) => {
@@ -174,7 +175,7 @@ export async function discover(cfg, rawGet) {
   return { templates, search_hit: hit, products: found, sitemaps: sitemaps.length, notes, refused };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   if (!args.store) die('Usage: node scripts/discover.js --store <store> [--out file]');
   const cfg = loadStore(args.store, { scopes: ['functional'] });

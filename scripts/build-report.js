@@ -12,6 +12,7 @@ import { finding, readFindingsDir, mergeFindings, settleRepeats, countFindings, 
 import { latestRunDir, writeJson } from './lib/state.js';
 import { redact, redactDeep } from './lib/redact.js';
 import { REFUSED_LIMIT } from './lib/store-fetch.js';
+import { isMain } from './lib/platform.js';
 
 const readJson = (f, fb = null) => {
   try {
@@ -347,7 +348,7 @@ export function renderMarkdown(r, pw) {
   return redact(L.join('\n')) + '\n';
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   let dir = args['run-dir'];
   if (!dir && args.store) {

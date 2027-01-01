@@ -10,6 +10,12 @@ import { spawn } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT } from '../lib/config.js';
 import { freePort } from './free-port.js';
+import { IS_WIN, endTree } from '../lib/platform.js';
+import { envWithPath, writeStub } from './stub.js';
+
+const LAUNCHER = IS_WIN ? [process.execPath, 'bin/qa.js'] : ['bash', 'bin/qa'];
+/** Ask a window to close, with everything in it. */
+const close = (w, sig) => { try { if (IS_WIN) endTree(w.pid); else process.kill(-w.pid, sig); } catch { /* ended */ } };
 
 const until = async (what, fn, ms = 20_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) if (await fn()) return;
@@ -17,14 +23,14 @@ const until = async (what, fn, ms = 20_000) => {
 };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-test('updated while open: the old Narad is replaced, a lost "Report only" comes back, later updates need nobody', { skip: process.platform === 'win32' }, async () => {
+test('updated while open: the old Narad is replaced, a lost "Report only" comes back, later updates need nobody', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'qa-update-')));
   const at = (...p) => path.join(root, ...p);
   const write = (file, data, mode) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, data, { mode }));
   for (const d of ['scripts', 'bin', 'budgets', 'tests', 'package.json']) fs.cpSync(path.join(ROOT, d), at(d), { recursive: true });
   write(at('stores', 'selftest.yml'), fs.readFileSync(path.join(ROOT, 'stores', 'selftest.yml')));
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'));
-  for (const stub of ['xdg-open', 'open', 'shopify']) write(at('stubs', stub), '#!/bin/sh\nexit 1\n', 0o755);
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'), 'junction');
+  for (const stub of ['xdg-open', 'open', 'shopify']) writeStub(at('stubs'), stub, 'process.exitCode = 1;');
   write(at('.qa-state', 'dashboard', 'profile.json'), JSON.stringify({ name: 'Tester' }));
   // What an old program saved of a "Report only" checkup: no link, and no word about the choice.
   const id = 's-20270101000000';
@@ -34,11 +40,11 @@ test('updated while open: the old Narad is replaced, a lost "Report only" comes 
   write(saved, JSON.stringify({ v: 1, id, input: { repo: '', store: 'qa-selftest-mock', scopes: ['functional'], devices: ['mobile'] }, status: 'error', error: 'Git repo must look like https://github.com/owner/repo or git@github.com:owner/repo.git', phases, startedAt: now, savedAt: now }));
 
   const port = await freePort();
-  const env = { ...process.env, PATH: `${at('stubs')}:${process.env.PATH}`, QA_DASHBOARD_PORT: String(port) };
+  const env = { ...envWithPath(at('stubs')), QA_NO_BROWSER: '1', QA_DASHBOARD_PORT: String(port) };
   for (const k of ['QA_DASHBOARD_DIR', 'QA_LAUNCHER', 'QA_THEME_ID']) delete env[k];
   const windows = [];
   const open = (cmd, ...a) => {
-    const w = spawn(cmd, a, { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const w = spawn(cmd, a, { cwd: root, env, detached: !IS_WIN, stdio: ['ignore', 'pipe', 'pipe'] });
     w.printed = '';
     for (const s of [w.stdout, w.stderr]) s.on('data', (d) => (w.printed += d));
     windows.push(w);
@@ -65,7 +71,7 @@ test('updated while open: the old Narad is replaced, a lost "Report only" comes 
     assert.equal(await page.locator('#newBtn').count(), 0, 'no checkup can be started');
 
     // `qa` again: the old one closes, the page goes on by itself, and the lost choice is back.
-    const qa = open('bash', 'bin/qa');
+    const qa = open(...LAUNCHER);
     await page.getByRole('heading', { name: 'I missed your “Report only” choice.' }).waitFor({ timeout: 30_000 });
     assert.ok(!alive(old.pid), 'the old program ended');
     assert.match(qa.printed, /Closing the old one first/);
@@ -74,7 +80,7 @@ test('updated while open: the old Narad is replaced, a lost "Report only" comes 
 
     // `qa` a second time only opens the browser.
     const csrf = (await me()).csrf;
-    const again = open('bash', 'bin/qa');
+    const again = open(...LAUNCHER);
     await until('the second qa ends', () => again.exitCode !== null);
     assert.match(again.printed, /already running/);
     assert.equal((await me()).csrf, csrf, 'the same Narad still runs');
@@ -96,8 +102,8 @@ test('updated while open: the old Narad is replaced, a lost "Report only" comes 
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
-    for (const w of windows) try { process.kill(-w.pid, 'SIGTERM'); } catch { /* ended */ }
-    await until('all windows closed', () => windows.every((w) => w.exitCode !== null || w.signalCode !== null), 12_000).catch(() => { for (const w of windows) try { process.kill(-w.pid, 'SIGKILL'); } catch { /* ended */ } });
+    for (const w of windows) close(w, 'SIGTERM');
+    await until('all windows closed', () => windows.every((w) => w.exitCode !== null || w.signalCode !== null), 12_000).catch(() => { for (const w of windows) close(w, 'SIGKILL'); });
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
