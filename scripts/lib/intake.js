@@ -10,7 +10,8 @@ const HANDLE = /^[a-z0-9][a-z0-9-]*$/;
  * Accepts: "shop", "shop.myshopify.com", "https://shop.myshopify.com/...",
  * "https://admin.shopify.com/store/shop/...", a preview link, or a custom domain.
  * Returns { domain: "<shop>.myshopify.com", handle } or { customDomain } when the
- * myshopify domain must be looked up from the storefront. A preview link adds linkTheme.
+ * myshopify domain must be looked up from the storefront. A link to one theme (preview link,
+ * or the theme editor in the admin) adds linkTheme.
  */
 export function parseStoreLink(input) {
   let linkTheme; // theme of a pasted preview link
@@ -26,7 +27,8 @@ export function parseStoreLink(input) {
     throw new Error(`Not a valid store link: ${input}`);
   }
   const admin = u.hostname === 'admin.shopify.com' && u.pathname.match(/^\/store\/([a-z0-9][a-z0-9-]*)/);
-  if (admin) return { handle: admin[1], domain: `${admin[1]}.myshopify.com` };
+  const adminTheme = u.pathname.match(/\/themes\/(\d{6,})(\/|$)/)?.[1];
+  if (admin) return { handle: admin[1], domain: `${admin[1]}.myshopify.com`, ...(adminTheme && { linkTheme: adminTheme }) };
   const my = u.hostname.match(/^([a-z0-9][a-z0-9-]*)\.myshopify\.com$/);
   if (my) return { handle: my[1], domain: u.hostname, linkTheme };
   if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(u.hostname)) return { customDomain: u.hostname, linkTheme };
@@ -66,14 +68,24 @@ export function slugFor(handle) {
   return slug;
 }
 
+const themeTypeOf = (name) => (/dawn/i.test(name) ? 'dawn' : /horizon/i.test(name) ? 'horizon' : 'custom');
+
+/** dawn | horizon | custom, from the public home page (report only: no theme code). Unknown = custom. */
+export async function storefrontThemeType(host) {
+  try {
+    const res = await fetch(`https://${host}/`, { redirect: 'follow', signal: AbortSignal.timeout(20_000) });
+    return themeTypeOf((await res.text()).match(/Shopify\.theme\s*=\s*\{[^}]*"schema_name"\s*:\s*"([^"]*)"/)?.[1] || '');
+  } catch {
+    return 'custom';
+  }
+}
+
 /** dawn | horizon | custom, from config/settings_schema.json theme_info. */
 export function detectThemeType(dir) {
   try {
     const schema = JSON.parse(fs.readFileSync(path.join(dir, 'config', 'settings_schema.json'), 'utf8'));
     const info = (Array.isArray(schema) ? schema : []).find((x) => x?.name === 'theme_info') || {};
-    const name = String(info.theme_name || '');
-    if (/dawn/i.test(name)) return 'dawn';
-    if (/horizon/i.test(name)) return 'horizon';
+    return themeTypeOf(String(info.theme_name || ''));
   } catch {
     /* not a theme or unreadable: custom */
   }
@@ -93,10 +105,10 @@ export function ensureStoreConfig(slug, { domain, themeType, repoUrl }) {
   if (fs.existsSync(file)) return { file, created: false };
   const envBase = (/^[0-9]/.test(slug) ? 'STORE_' : '') + slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
   const text = [
-    `# Created by the QA dashboard on ${new Date().toISOString().slice(0, 10)} from ${repoUrl.replace(/\/\/[^@/]+@/, '//')}`,
+    `# Created by the QA dashboard on ${new Date().toISOString().slice(0, 10)} from ${repoUrl ? repoUrl.replace(/\/\/[^@/]+@/, '//') : 'a report-only checkup (no theme code)'}`,
     '# Review and extend (pages, apps, markets, figma_url). Secrets go in .env, never here.',
     `name: ${slug}`,
-    'access: admin',
+    `access: ${/\.myshopify\.com$/.test(domain) ? 'admin' : 'storefront'}`, // admin mode needs the myshopify domain
     `domain: ${domain}`,
     `theme_type: ${themeType}`,
     '# preview_theme_id is set per session: the Shopify CLI development theme',

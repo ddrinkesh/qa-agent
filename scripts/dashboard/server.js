@@ -187,9 +187,11 @@ async function handle(req, res) {
     } finally {
       starting = false;
     }
+    const reportOnly = body.reportOnly === true; // no GitHub link: look at the store, write the report, fix nothing
     session = new Session({
       user: who,
-      repo: String(body.repo || '').trim(),
+      reportOnly,
+      repo: reportOnly ? '' : String(body.repo || '').trim(),
       store: String(body.store || '').trim(),
       branch: String(body.branch || '').trim(),
       config: body.config ? String(body.config) : '',
@@ -197,10 +199,11 @@ async function handle(req, res) {
       devices: Array.isArray(body.devices) ? body.devices.map(String).filter((d) => ['mobile', 'tablet', 'laptop', 'desktop'].includes(d)) : [],
       triage: body.triage !== false,
       designs: String(body.designs || '').slice(0, 5000),
+      requests: String(body.requests || '').slice(0, 12_000),
     });
     adopt(session);
     session.start();
-    audit(who, 'run-start', `${body.repo} · ${body.store}`);
+    audit(who, 'run-start', `${reportOnly ? 'report only' : body.repo} · ${body.store}`);
     return send(res, 200, { ok: true, id: session.id });
   }
   if (url.pathname === '/api/resume') {

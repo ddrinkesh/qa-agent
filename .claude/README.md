@@ -88,12 +88,36 @@ If the dashboard is already running, `qa` only opens the browser. On first start
 **Setup check** (button at the top) shows what this PC needs: Node, Chromium, Shopify CLI, Claude login, git, optional `gh`, and Figma (tested on request). Logins to Shopify, Claude, git and Figma happen once, on each PC.
 
 The flow has **one stop**:
-1. Paste the theme repo link, the store link (`<shop>.myshopify.com`, an admin link or the public domain) and optional design links. Branch, store config, checks, screen sizes and AI review are under "More options". Recent projects have a **Run again** button.
+1. Paste the store link (`<shop>.myshopify.com`, an admin link or the public domain), the theme repo link, optional design links and optional **special requests** (see below). Without a repo link, choose **Report only** (see below). Branch, store config, checks, screen sizes and AI review are under "More options". Recent projects have a **Run again** button.
 2. The dashboard clones the repo to `work/<store>/clone-<stamp>/` on the local branch `qa-fix/<store>-<stamp>`. It runs theme dev to the CLI development theme; the guard stops the run if that theme's role is `main`. Then it runs the engine against `?preview_theme_id=<dev theme>`.
 3. Claude headless triages the results (`.claude/agents/triage.md`, read-only tools). The dashboard writes **PDF 1**: `reports/<store>/<date>-<theme>-1-bug-report.pdf`, with screenshots or code excerpts per issue.
 4. **The stop:** the review screen lists every issue. Quick (safe) fixes are pre-selected. "Needs a look" (risky) items have **Preview change**: Claude prepares the change and its diff is shown; that exact change is used if the item is ticked. Report-only items (content, platform, app) can't be ticked. Click **Fix selected** or **Finish without fixing**.
 5. The rest is automatic. Claude fixes each ticked issue in the clone; the hooks allow edits only there. Each change is committed, but deletions and `settings_data.json` edits are reverted. The dashboard waits until theme dev has synced the changed files, re-runs the affected scopes plus `code` (and `speed` if it ran first), compares the designs again, and writes **PDF 2**: `…-2-final-report.pdf`.
 6. Done screen: both PDFs, scores before → after, each fix with its outcome. **Send fixes to GitHub** (after a confirm dialog) pushes only the `qa-fix/...` branch and opens a pull request with `gh`. Without `gh`, it shows the host's "create pull request" page (GitHub, GitLab, Bitbucket). It never merges and never pushes another branch.
+
+### Report only (no GitHub link)
+
+For a store where nobody has the GitHub link, a report to share with someone, or fixes made by hand. In the second wizard step choose **Report only** instead of **Check and fix**.
+
+- **What is tested:** the link you paste decides. A normal store address = the **live site**. A preview link (`?preview_theme_id=...`) or a theme editor link (`admin.shopify.com/store/<shop>/themes/<id>/editor`) = **that theme**. If the store shows another theme than the one in the link, the run stops.
+- **What is needed:** only the store address, and the storefront password if there is one. No Shopify login, no GitHub access.
+- **What happens:** open the store, storefront guard (`checkStorefront`), checks, design comparison, AI review, one PDF (`reports/<store>/<date>-<theme>-<run>-report.pdf`). Nothing is cloned, uploaded or fixed, and there is no review stop.
+- **Live site:** the read-only audit of storefront mode (`audit_live`), which the person confirms by choosing Report only. Nothing is put in the cart, so Add to cart, the cart and the way to checkout are not tested. The report says so.
+- **Not checked without the theme code:** Code health and the code part of Safety. The Security score stays "Not checked"; findings from the browser checks are still listed.
+- **Fixed by hand?** Press **Check again** on the same card to get a new report.
+- **Settings:** `asReportOnly()` in `scripts/lib/config.js` forces `access: storefront`, `checkout_mode: reach_only` and `dev_store: false` for the run, whatever the store file says.
+
+### Special requests (what this client asked for)
+
+The fixed checks are the same for every store. The wizard step **Requests** takes what is special for this one, in plain words, one request per line (at most 20), for example "Buy 2 shirts: the 10% discount shows in the cart". Say what should happen: without that, the answer is a question.
+
+- **How it is tested:** after the scan and the design comparison, headless Claude tests each request in its own browser, on the screens picked for the checkup. It opens pages, clicks, types and takes screenshots, like a person. Two requests run at a time; one on the live site or when memory is low.
+- **Answers:** **Works**, **Problem** or **Not checked** (with the reason or a question), each with the steps and, when the AI took one, a screenshot. They have their own part in both PDFs and on the running, review and done screens. A problem is also a normal issue: the AI review looks for its cause but cannot drop it, and it can be ticked for a fix. After the fix that request is tested again.
+- **Checked against the browser's log, not only the AI's word:** no page opened = not checked; a problem seen on one visit only = "check by hand", not a bug; screens and screenshots come from the log (`scripts/lib/requests.js`, `settleAnswer`).
+- **What the AI cannot do:** it has no tools except this browser (`scripts/request-browser.js`), and `agentDecision()` in `tests/support/safety.js` decides every request the browser sends. No order, payment, customer login, form or review, also not on a dev store. Nothing in the cart on the live site. After text was typed on a page, nothing more goes to other services (chat, review and signup apps). Links out of the store are reported, not opened.
+- **Logs:** `raw/requests/<id>.jsonl` (each step) and `raw/writes.jsonl` (each write, sent or blocked) in the run folder.
+- **Kept per store:** the requests are filled in again at the next checkup of that store. Do not write passwords in them: they are saved on this PC and shown in the report.
+- **Cost:** each request is one Claude call. If the usage limit is reached, the remaining requests are listed as not checked.
 
 **Runs continue where they stopped.** A run is saved after every change in `.qa-state/sessions/<id>/resume.json`. When the run is cut off, it continues from the step it was on. Finished steps are kept.
 - **What cuts a run off:** the dashboard crashes, the PC runs out of memory, the Narad window is closed, Ctrl+C is pressed, the PC restarts, the Stop button is pressed, or a step fails.
@@ -168,7 +192,7 @@ Single tools:
 | `npm run duplicate -- --store <s>` | Duplicate the preview theme for fixes |
 | `npm run safe-push -- --store <s> --theme <dup> --only <file>` | The only allowed theme upload |
 | `npm run selftest` / `npm run selftest:e2e` | Unit tests / mock store with planted bugs |
-| `npm run selftest:browser` | Design compare, dashboard screens and speed runs in a real browser |
+| `npm run selftest:browser` | Design compare, dashboard screens, special requests and speed runs in a real browser |
 | `npm run selftest:clean` | A correct custom theme gives no functional, design or ux finding |
 | `npm run selftest:refused` | A store that answers 429 gives "not tested", never a finding about the store |
 | `npm run selftest:writes` | Login, design capture, "after" screenshots and Lighthouse never write to the store |

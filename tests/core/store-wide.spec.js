@@ -201,7 +201,7 @@ test('store-wide: product page titles, and the shown total against the cart', { 
     tries.push({ ...h, shown, charged });
     if (charged === shown) break;
   }
-  await clearCart(page);
+  if (!qa.isLiveAudit) await clearCart(page);
   if (tries.length === 2 && tries.every((t) => t.charged < t.shown)) {
     const [t] = tries;
     await gotoStore(page, qa.url(t.path), { waitUntil: 'load' });

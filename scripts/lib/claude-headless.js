@@ -11,6 +11,9 @@ export const isUsageLimit = (msg) => /usage limit reached|hit your [\w -]*limit|
 const short = (s, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 function describeTool(name, input = {}) {
+  // The browser for special requests: say it in words (the dashboard shows this line).
+  const store = name.match(/^mcp__store__(\w+)$/)?.[1];
+  if (store) return short({ open: `opening ${input.page || '/'}${input.screen ? ` on ${input.screen}` : ''}`, type: `typing "${input.text || ''}"`, find: `looking for "${input.text || ''}"`, screenshot: 'taking a screenshot', restart: 'starting again as a new visitor', page_facts: 'reading the page facts', cart: 'reading the cart', look: 'looking at the page' }[store] || `${store} ${input.option || input.key || input.to || ''}`.trim());
   const p = input.file_path || input.path || input.pattern || input.command || input.nodeId || '';
   const rel = String(p).replace(ROOT + '/', '');
   const figma = name.match(/^mcp__.*figma.*__(\w+)$/);
@@ -44,12 +47,19 @@ export function extractJson(text) {
  * @param {object} o
  * @param {string} o.prompt
  * @param {string[]} o.allowedTools   e.g. ['Read','Grep','Glob'] or with 'Edit'
+ * @param {string} [o.tools]  built-in tools Claude has at all ('' = none); default: all except the blocked ones
+ * @param {object} [o.mcp]    MCP servers for this call only, by name; no other server is loaded then
  * @param {'default'|'acceptEdits'} [o.permissionMode]
  * @param {(e:{kind:'tool'|'text', text:string})=>void} [o.onEvent]
  * @param {AbortSignal} [o.signal]
  */
-export function runClaude({ prompt, allowedTools, permissionMode = 'default', onEvent = () => {}, timeoutMs = 20 * 60_000, signal, env = {} } = {}) {
+export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = 'default', onEvent = () => {}, timeoutMs = 20 * 60_000, signal, env = {} } = {}) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permissionMode, '--allowedTools', allowedTools.join(','), '--disallowedTools', 'Bash,WebFetch,WebSearch,Agent,Task,NotebookEdit'];
+  if (tools !== undefined) args.push('--tools', tools);
+  if (mcp) {
+    args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: mcp }));
+    env = { ENABLE_TOOL_SEARCH: 'false', ...env }; // the few tools are there from the start
+  }
   return new Promise((resolve, reject) => {
     // A Stop pressed before this call: the signal is already aborted and its 'abort' event
     // will not fire again, so do not start Claude at all.

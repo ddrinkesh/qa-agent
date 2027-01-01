@@ -56,6 +56,8 @@ export function storeHosts(cfg, baseUrl, found = []) {
   return new Set(hosts.flatMap((h) => [h, h.startsWith('www.') ? h.slice(4) : `www.${h}`]));
 }
 
+const isOwnHost = (h, hosts, pageHost) => hosts.has(h) || h.endsWith('.myshopify.com') || (!!pageHost && h === pageHost);
+
 /**
  * Decide what to do with one request.
  * pageHost = host of the page that sends it. A page writing to its own host is writing to the
@@ -82,7 +84,7 @@ export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts, 
     return { action: 'block', why: 'unparseable URL on a write request' };
   }
   const h = u.hostname;
-  const ownHost = hosts.has(h) || h.endsWith('.myshopify.com') || (!!pageHost && h === pageHost);
+  const ownHost = isOwnHost(h, hosts, pageHost);
   // Storefront API: block mutations (customerCreate, checkout*, cart* via API ...), allow queries.
   if (STOREFRONT_API.test(u.pathname) && ownHost) {
     return /\bmutation\b/.test(String(postData || '')) ? { action: 'block', why: 'Storefront API mutation' } : { action: 'continue' };
@@ -99,4 +101,32 @@ export function safetyDecision({ url, method, postData, cfg, isDevStore, hosts, 
   // and create false findings); email signup and review writes are blocked by DANGEROUS above.
   if (/subscri(be|ption)|sign-?up|newsletter|opt-?in/i.test(u.pathname)) return { action: 'block', why: 'third-party email signup' };
   return { action: 'continue' };
+}
+
+// Shopify changes the cart on plain links too: /cart/add?id=1, /cart/change?line=1&quantity=0, /cart/123:1.
+const CART_CHANGE = new RegExp(`^${LOCALE}\\/cart\\/(add|change|update|clear|\\d+:\\d+)`, 'i');
+
+/**
+ * Stricter rules for the browser an AI drives to test a person's own requests (scripts/request-browser.js).
+ * It clicks things no fixed test has looked at, so it may do less than the tests:
+ * - the dev store exception does not count: no form, account or checkout write, on any store;
+ * - live = the live site is only looked at: nothing that changes the cart, links included;
+ * - typed = text was typed on this page: nothing more goes to other services, because a chat, review
+ *   or signup app would send it to a real person.
+ */
+export function agentDecision(req, { live = false, typed = false } = {}) {
+  const d = safetyDecision({ ...req, isDevStore: false });
+  if (d.action !== 'continue') return d;
+  let u;
+  try {
+    u = new URL(req.url);
+  } catch {
+    return { action: 'block', why: 'unparseable URL' };
+  }
+  const write = isWrite(req.method);
+  if (isOwnHost(u.hostname, req.hosts, req.pageHost)) {
+    const cart = CART_CHANGE.test(u.pathname) || (write && /\/cart\/?$/i.test(u.pathname));
+    return live && cart ? { action: 'block', why: 'the live site is only looked at: nothing is put in the cart' } : d;
+  }
+  return write && typed ? { action: 'block', why: 'typed text is not sent to another service (it could reach a real person)' } : d;
 }

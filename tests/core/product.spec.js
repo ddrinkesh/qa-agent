@@ -72,6 +72,7 @@ test('product: variant selection updates URL, price, availability', { tag: ['@fu
 });
 
 test('product: add to cart (critical path)', { tag: ['@functional', '@smoke'] }, async ({ page, qa }) => {
+  test.skip(qa.isLiveAudit, 'live audit is read-only: cart tests run on preview themes only');
   test.skip(qa.device !== 'mobile' && !qa.isPrimary, 'mobile + largest device only');
   await clearCart(page);
   const key = qa.templates.product_simple ? 'product_simple' : 'product';

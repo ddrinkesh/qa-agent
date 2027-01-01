@@ -5,6 +5,7 @@ import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { loadStore, baseUrl } from './scripts/lib/config.js';
 import { newRunId, runDir, authStatePath } from './scripts/lib/state.js';
+import { DEVICE_PRESETS, TOUCH_UA } from './scripts/lib/devices.js';
 
 const store = process.env.QA_STORE;
 if (!store) throw new Error('Set QA_STORE=<store> (or use: npm run qa -- --store <store>)');
@@ -12,24 +13,10 @@ const cfg = loadStore(store, { scopes: ['functional'] });
 process.env.QA_RUN_DIR ||= runDir(store, newRunId());
 const RUN_DIR = process.env.QA_RUN_DIR;
 
-const DEVICE_PRESETS = {
-  mobile: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
-  tablet: { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
-  laptop: { viewport: { width: 1024, height: 768 } },
-  desktop: { viewport: { width: 1440, height: 900 } },
-};
 const BROWSERS = {
   chromium: devices['Desktop Chrome'],
   firefox: devices['Desktop Firefox'],
   webkit: devices['Desktop Safari'],
-};
-
-// Touch devices send a real mobile/tablet user agent: themes and apps that sniff the UA
-// (mobile menus, pop-ups, app widgets) must see a phone or tablet, not desktop Chrome.
-// Firefox has no mobile emulation, so it keeps its desktop UA.
-const TOUCH_UA = {
-  mobile: { chromium: devices['Pixel 7'].userAgent, webkit: devices['iPhone 13'].userAgent },
-  tablet: { chromium: devices['iPad Mini'].userAgent, webkit: devices['iPad Mini'].userAgent },
 };
 
 const wantDevices = (process.env.QA_DEVICES || cfg.devices.join(',')).split(',').filter((d) => DEVICE_PRESETS[d]);

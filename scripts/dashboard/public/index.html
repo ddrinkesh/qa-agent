@@ -77,12 +77,15 @@ code { font-size: .88em; background: var(--tint); border-radius: 2px; padding: 2
 .legend li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.3; padding: 2px 0; } .legend b, .legend .linkish { font-weight: 600; } .legend li > span:last-child { min-width: 0; padding-top: 2px; } .legend small { display: block; color: var(--sub); font-size: 15px; }
 .legend li.lit .no { transform: scale(1.16); } .legend li.lit b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .legend li.wait .no { background: none; border-color: var(--edge); color: #fff; } .legend li.wait b { color: var(--sub); font-weight: 500; } .legend li.cur .no { transform: scale(1.16); } .legend li.bad .no { background: #FFB0A6; color: #6E0F22; }
-.legend.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .legend.pages { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); } .legend.four b, .legend.four button { padding-top: 2px; }
+.legend.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .legend.pages { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); } .legend.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px 14px; } .legend.five b, .legend.five button { padding-top: 2px; }
+
+.asked { margin-bottom: 34px; } .asked li[data-key] { display: flex; gap: 6px 22px; border-top: 1px solid var(--rule); padding: 13px 0; line-height: 1.4; } .asked .state { flex: none; width: 150px; display: flex; gap: 8px; align-items: center; align-self: flex-start; font-weight: 600; } .asked div { min-width: 0; overflow-wrap: anywhere; } .asked p { margin-top: 3px; } .asked .more { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 6px; } .asked ol { margin: 6px 0 0 20px; list-style: decimal; }
+.askedfor { color: var(--sub); font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .asked li[data-key] { flex-direction: column; } }
 
 /* home: the place beside the drawing, where a number shows its details */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .aside { position: absolute; inset: 0 0 0 auto; width: clamp(300px, 40%, 360px); display: grid; align-items: center; pointer-events: none; } .aside > * { grid-area: 1 / 1; min-width: 0; }
-.hint { justify-self: end; width: 190px; color: var(--sub); font-size: 17px; line-height: 1.4; transition: opacity .25s .14s; } .open .hint { opacity: 0; transition: opacity .1s; } .by-touch { display: none; } @media (hover: none) { .by-mouse { display: none; } .by-touch { display: inline; } }
 .detail { position: relative; overflow: hidden; box-sizing: border-box; pointer-events: auto; background: var(--deep); border: 1.5px solid var(--edge); border-radius: 3px; padding: 15px 18px 17px; }
 .detail-in.old { position: absolute; inset: 15px 18px auto; } .detail-in h2, .detail-in h3 { display: flex; align-items: center; gap: 11px; font-size: 20px; } .detail-in .demo { display: block; width: 100%; aspect-ratio: 300 / 168; max-height: 156px; margin: 8px 0 4px; } .detail-in p { color: var(--sub); line-height: 1.4; } .detail-in ul { margin-top: 8px; display: grid; gap: 4px; } .detail-in li { display: flex; gap: 9px; line-height: 1.35; } .detail-in li .i { margin-top: 2px; }
 .no.fly { position: absolute; z-index: 20; background: #fff; color: var(--blue); pointer-events: none; }
@@ -219,7 +222,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   .chip-btn { padding: 9px 6px; max-width: 132px; } #setupTxt { font-size: 0; } #setupTxt::after { content: attr(data-short); font-size: 16px; } .chip-btn .i { display: none; }
   .spot, .full .spot, .home .spot { min-height: 300px; } .asking .spot { min-height: 220px; } .tour .spot { min-height: 250px; } .aside { display: none; } .detail-in .demo { max-height: 190px; }
   .review .field { grid-template-columns: minmax(0, 1fr); } .review .draw { position: absolute; right: 8px; bottom: 0; width: 120px; } .review .spot { min-height: 118px; } .review .words { padding-bottom: 24px; } .sumtiles { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .facts-row { gap: 20px; }
-  .legend, .legend.pages, .legend.four { grid-template-columns: 1fr 1fr; gap: 10px 14px; } .legend.three { grid-template-columns: 1fr; }
+  .legend, .legend.pages, .legend.five { grid-template-columns: 1fr 1fr; gap: 10px 14px; } .legend.three { grid-template-columns: 1fr; }
   .sheet > .in { padding: 30px 18px 48px; } .cols { grid-template-columns: minmax(0, 1fr); }
   .rows { display: block; } .proj { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 20px; } .proj .acts { flex-wrap: wrap; grid-column: 1 / -1; justify-content: flex-start; } .proj .res { justify-self: end; }
   .choices, .grid2, .how { grid-template-columns: 1fr; } .pause-map { columns: 1; }
@@ -258,13 +261,16 @@ const START_SCOPES = ['functional', 'design', 'ux'];
 // The choices of the last checkup, per store, kept in this browser.
 const choices = {
   key: (store) => 'narad:' + hostOf(store).toLowerCase(),
-  save: () => { try { localStorage.setItem(choices.key(W.store), JSON.stringify({ scopes: W.scopes, devices: W.devices })); } catch { /* private window */ } },
+  save: () => { try { localStorage.setItem(choices.key(W.store), JSON.stringify({ scopes: W.scopes, devices: W.devices, requests: W.requests })); } catch { /* private window */ } },
   load: (store, past) => {
     let c = null;
     try { c = JSON.parse(localStorage.getItem(choices.key(store))); } catch { /* none saved */ }
     const pick = (list, all, fallback) => { const ok = (list || []).filter((x) => all.includes(x)); return ok.length ? ok : fallback; };
     W.scopes = pick(c?.scopes || past?.scopes, SCOPES, [...START_SCOPES]);
     W.devices = pick(c?.devices || past?.devices, ['mobile', 'tablet', 'laptop', 'desktop'], ['mobile', 'tablet', 'desktop']);
+    // A store's own requests are asked for again and again: they are there next time, ready to change.
+    W.requests = c?.requests ?? past?.requests ?? RECENT.find((p) => hostOf(p.store) === hostOf(store))?.requests ?? '';
+    W.kept = !!W.requests;
   },
 };
 const $ = (id) => document.getElementById(id);
@@ -332,7 +338,7 @@ let RECENT = [];
 let view = 'home';
 let away = ['#home', '#new'].includes(location.hash); // on Home or in the wizard, although a checkup may be open
 let live = false; // the server has told us its state
-const W = { step: 0, store: '', repo: '', design: null, designs: '', scopes: [...START_SCOPES], devices: ['mobile', 'tablet', 'desktop'], branch: '', config: '', triage: true };
+const W = { step: 0, store: '', repo: '', report: false, design: null, designs: '', requests: '', scopes: [...START_SCOPES], devices: ['mobile', 'tablet', 'desktop'], branch: '', config: '', triage: true };
 const selected = new Set();
 let seeded = null;
 let filter = 'all';
@@ -592,7 +598,7 @@ function drawNarad(p, { t = {}, look = [0, 0], mood = 'smile', blink = 0, lit = 
 // to where the new scene wants them. The loop runs only while something moves.
 const fig = { c: null, W: 0, H: 0, raf: 0, last: 0, time: 0, scene: null, goal: null, n: null, deck: null, t: {}, plates: new Map(), yaw: -0.38, pitch: 0.3, look: [0, 0], hum: [0, 0, 0, 0], hop: 0, blink: 0, blinkAt: -1, mood: 'smile', dead: 0, dim: 0, lit: '', mouse: null, mouseAt: -1e9, glance: [0, 0], rings: [], hits: [], nums: [], focus: null, strong: 0, glow: {}, rest: false, homeAt: 0, demo: null, demoX: null, beam: null, beamTo: null, beamMid: null, still: null, calm: false, since: 0, minis: [] };
 for (const p of PARTS) fig.t[p] = 0;
-const GROUPS = [['base', 'bolt'], ['body', 'neck', 'mala'], ['veena', 'earL', 'earR'], ['cap', 'spring', 'ball', 'head']]; // the four questions at the start
+const GROUPS = [['base', 'bolt'], ['body', 'neck', 'mala'], ['veena'], ['earL', 'earR'], ['cap', 'spring', 'ball', 'head']]; // the five questions at the start
 const AREA_PART = { functional: 'body', design: 'head', ux: 'veena', a11y: 'earL', seo: 'ball', speed: 'spring', code: 'cap', security: 'base' };
 const every = (v) => Object.fromEntries(PARTS.map((p) => [p, typeof v === 'function' ? v(p) : v]));
 const DECK = [92, 118];
@@ -601,12 +607,12 @@ const DECK = [92, 118];
  * n: Narad [x, y, size]. t: how far each part is out. calls: [part, number, state]. plates: see drawPlate.
  */
 const SCENES = {
-  /** Home: every part out, one number for each kind of check. */
-  parts(w, h) { const aside = w < 600 ? 0 : clamp(w * 0.4, 300, 360) + 16, free = w - aside, s = Math.min(h / 556, free / (aside ? 500 : 590)); return { n: [aside ? free / 2 - 56 * s : w * 0.44, h * 0.43, s], t: every(1), fixed: true, calls: Object.keys(AREA_PART).map((a, i) => [AREA_PART[a], i + 1, 'done']) }; },
-  /** The four questions: each answer fits one group of parts. */
+  /** Home: every part out, one number for each kind of check. In the middle; an open panel gets its place on the right. */
+  parts(w, h) { const aside = w < 600 || !detail.part ? 0 : clamp(w * 0.4, 300, 360) + 16, free = w - aside, s = Math.min(h / 556, free / (aside ? 500 : 590)); return { n: [free / 2 - 56 * s, h * 0.43, s], t: every(1), fixed: true, calls: Object.keys(AREA_PART).map((a, i) => [AREA_PART[a], i + 1, 'done']) }; },
+  /** The five questions: each answer fits one group of parts. */
   steps(w, h, { step }) {
     const s = Math.min(h / 556, w / 590);
-    return { n: [w * 0.46, h * 0.43, s], t: every((p) => { const g = GROUPS.findIndex((x) => x.includes(p)); return g < step ? 0 : 1; }), calls: [['base', 1, step > 2 ? [44, 70] : [96, 40], [38, -139, 42]], ['body', 2, [-116, -10], [-57, -82, 18]], ['veena', 3], ['cap', 4]].map(([p, n, d, from], i) => [p, i < step ? '✓' : n, i < step ? 'done' : i === step ? 'cur' : 'wait', d, from]) }; // the closed veena covers the usual places of 1 and 2
+    return { n: [w * 0.46, h * 0.43, s], t: every((p) => { const g = GROUPS.findIndex((x) => x.includes(p)); return g < step ? 0 : 1; }), calls: [['base', 1, step > 2 ? [44, 70] : [96, 40], [38, -139, 42]], ['body', 2, [-116, -10], [-57, -82, 18]], ['veena', 3], ['earL', 4, [-62, -84]], ['cap', 5]].map(([p, n, d, from], i) => [p, i < step ? '✓' : n, i < step ? 'done' : i === step ? 'cur' : 'wait', d, from]) }; // the closed veena covers the usual places of 1 and 2
   },
   /** A checkup at work: the pages stand in a row, the current one is out, checked ones close up. */
   deck(w, h, { pages }) {
@@ -949,7 +955,8 @@ function findMinis() {
 /** Distance from a point to the line between two others. */
 const toLine = (x, y, [x1, y1], [x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, k = clamp(((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(x - x1 - k * dx, y - y1 - k * dy); };
 const inside = (h, x, y) => (h.call ? Math.hypot(x - h.x, y - h.y) < h.r || toLine(x, y, h.from, [h.x, h.y]) < 7 : h.narad ? Math.hypot(x - h.x, y - h.y) < h.r : h.poly.reduce((k, [x1, y1], i) => { const [x2, y2] = h.poly[(i + 1) % 4]; return (y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1 ? !k : k; }, false));
-function under(e) { if (!e.target.closest?.('.spot') || e.target.closest('.detail')) return null; const b = $('pen').getBoundingClientRect(); return [...fig.hits].reverse().find((h) => inside(h, e.clientX - b.left, e.clientY - b.top)) || null; }
+const hitAt = (x, y) => { const b = $('pen').getBoundingClientRect(); return [...fig.hits].reverse().find((h) => inside(h, x - b.left, y - b.top)) || null; };
+const under = (e) => (!e.target.closest?.('.spot') || e.target.closest('.detail') ? null : hitAt(e.clientX, e.clientY));
 document.addEventListener('pointermove', (e) => {
   fig.mouse = [e.clientX, e.clientY]; fig.mouseAt = performance.now();
   const row = e.target.closest?.('[data-part]'), h = row ? null : under(e), lit = row ? row.dataset.part : h?.key || h?.call || '';
@@ -957,7 +964,7 @@ document.addEventListener('pointermove', (e) => {
   if (lit !== fig.lit) { fig.lit = lit; document.querySelectorAll('li[data-part]').forEach((li) => li.classList.toggle('lit', li.dataset.part === lit)); }
   wake();
 }, { passive: true });
-document.addEventListener('click', (e) => { const h = under(e); if (h?.zoom) zoom(h.zoom); else if (h?.narad) meetNarad(); });
+document.addEventListener('click', (e) => { const h = sliding() ? null : under(e); if (h?.zoom) zoom(h.zoom); else if (h?.narad) meetNarad(); });
 // While someone types, Narad reads along. At a password the eyes are closed.
 document.addEventListener('input', (e) => {
   const el = e.target;
@@ -990,13 +997,15 @@ const DETAIL = {
 };
 const PART_AREA = Object.fromEntries(Object.entries(AREA_PART).map(([a, p]) => [p, a]));
 const FOCUS = { earL: ['earL', 'earR'], base: ['base', 'bolt'] }; // some numbers stand for more than one part
-const detail = { part: '', by: '', wait: '', timer: 0, off: '' };
+const detail = { part: '', by: '', wait: '', timer: 0, off: '', at: 0, from: null }; // at, from: when and where the pointer was as the panel opened
 const detailList = (area) => `<ul>${DETAIL[area][1].map((t) => `<li>${ic('check', 18)}<span>${t}</span></li>`).join('')}</ul>`;
-/** The place beside the drawing: a hint, and over it the panel. data-keep: an update of the screen leaves it alone. */
-const detailHtml = () => `<div class="aside" data-keep aria-hidden="true"><p class="hint"><span class="by-mouse">Point at a number</span><span class="by-touch">Tap a number</span> to see how I check it.</p><div class="detail" id="detail" hidden></div></div>`;
+/** The place of the panel, beside the drawing. data-keep: an update of the screen leaves it alone. */
+const detailHtml = () => `<div class="aside" data-keep aria-hidden="true"><div class="detail" id="detail" hidden></div></div>`;
 /** The same words for a screen reader, which reads them with the name of the button. */
 const detailWords = (area) => `<span class="sr" id="say-${area}">${DETAIL[area][0]} ${DETAIL[area][1].join('. ')}.</span>`;
 const small = () => innerWidth <= 640;
+/** The drawing just made room for the panel: a click now means the number that was there, not what slid under the pointer. */
+const sliding = () => !!detail.part && performance.now() - detail.at < 700;
 const atHome = () => fig.scene?.key === 'home';
 
 function openDetail(part, by = 'pointer') {
@@ -1014,11 +1023,12 @@ function openDetail(part, by = 'pointer') {
   if (!box || detail.part === part) return;
   const first = !detail.part, opening = !first && box.getAnimations().some((a) => a.id === 'open'), old = first || opening || STILL ? null : box.firstElementChild, tall = box.offsetHeight;
   detail.part = part;
+  if (first) { detail.at = performance.now(); detail.from = by === 'pointer' ? fig.mouse : null; place(); } // the drawing makes room
   fig.focus = FOCUS[part] || [part];
   if (part === 'veena') pluck(1.3);
   document.querySelectorAll('.home .legend li').forEach((li) => li.classList.toggle('now', li.dataset.part === part));
   box.getAnimations().forEach((a) => { if (first || a.id !== 'open') a.cancel(); }); // a panel that still opens goes on opening
-  box.hidden = false; box.parentNode.classList.add('open');
+  box.hidden = false;
   box.innerHTML = `<div class="detail-in"><h3><span class="no">${n}</span><span>${name}</span></h3><canvas class="demo"></canvas><p>${say}</p>${detailList(area)}</div>`;
   playDemo(area, box.querySelector('canvas'), DEEP);
   if (STILL) return;
@@ -1045,21 +1055,20 @@ function openDetail(part, by = 'pointer') {
   box.firstElementChild.querySelectorAll('h3 span:last-child, canvas, p, li').forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: first ? 300 : 180, delay: first ? 250 + i * 28 : opening ? 0 : 60, ...quick }));
 }
 function closeDetail() {
-  clearTimeout(detail.timer); Object.assign(detail, { part: '', wait: '', by: '' });
-  fig.focus = null; fig.demo = null; wake(); document.querySelectorAll('.fly').forEach((f) => f.remove());
+  clearTimeout(detail.timer); Object.assign(detail, { part: '', wait: '', by: '', from: null });
+  fig.focus = null; fig.demo = null; if (atHome()) place(); wake(); document.querySelectorAll('.fly').forEach((f) => f.remove());
   document.querySelectorAll('.legend li.now').forEach((li) => li.classList.remove('now'));
   const box = $('detail'); if (!box || box.hidden) return;
-  box.parentNode.classList.remove('open');
   if (STILL) { box.hidden = true; return; }
   box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 }).finished.then(() => { if (!detail.part) box.hidden = true; }).catch(() => {});
 }
-/** The pointer is on a number: wait a moment, so that crossing the drawing does not flicker. */
-function aim(part) {
+/** The pointer is on a number: wait a moment, so that crossing the drawing does not flicker. drawn: a number in the drawing, which may slide away. */
+function aim(part, drawn) {
   if (part === detail.off) return;
   if (part === detail.part || small()) { clearTimeout(detail.timer); detail.wait = ''; return; }
   if (detail.wait === part) return;
   clearTimeout(detail.timer); detail.wait = part;
-  detail.timer = setTimeout(openDetail, detail.part ? 110 : 70, part);
+  detail.timer = setTimeout(() => { if (drawn && fig.mouse && hitAt(...fig.mouse)?.call !== part) detail.wait = ''; else openDetail(part); }, detail.part ? 110 : 140);
 }
 function leave() {
   if (detail.wait === 'close' || (detail.by === 'focus' && document.activeElement?.closest?.('.home .legend'))) return;
@@ -1068,16 +1077,20 @@ function leave() {
 }
 document.addEventListener('pointermove', (e) => {
   if (!atHome() || e.pointerType === 'touch') return;
-  const row = e.target.closest?.('.home .legend [data-part]'), part = row ? row.dataset.part : under(e)?.call;
+  const row = e.target.closest?.('.home .legend [data-part]');
+  // The drawing slid away under the pointer: another number that now lies there was not meant.
+  if (detail.from && Math.hypot(e.clientX - detail.from[0], e.clientY - detail.from[1]) > 24) detail.from = null;
+  const part = row ? row.dataset.part : detail.from ? '' : under(e)?.call;
   if (!part) detail.off = '';
-  if (part) aim(part);
+  if (part) aim(part, !row);
   else if (e.target.closest?.('.home .draw')) { if (detail.wait) { clearTimeout(detail.timer); detail.wait = ''; } } // the panel stays while the pointer is on the drawing
   else leave();
 }, { passive: true });
 document.documentElement.addEventListener('pointerleave', (e) => { if (atHome() && e.pointerType !== 'touch') leave(); });
 document.addEventListener('click', (e) => {
   if (!atHome() || e.target.closest?.('.modal')) return;
-  const part = e.target.closest?.('.home .legend button') ? e.target.closest('[data-part]').dataset.part : under(e)?.call;
+  const hit = under(e)?.call;
+  const part = e.target.closest?.('.home .legend button') ? e.target.closest('[data-part]').dataset.part : hit && sliding() ? detail.part : hit;
   if (part) { detail.off = ''; openDetail(part, detail.by || (e.detail ? 'pointer' : 'focus')); } // detail 0: a key pressed the button
   else if (detail.part && !e.target.closest?.('.home .draw')) closeDetail();
 });
@@ -1696,9 +1709,9 @@ async function mayStart() {
 function renderHome(first) {
   const fails = HEALTH ? HEALTH.items.filter((i) => i.status === 'fail') : [];
   const open = !!runState();
-  const how = [['link-2', 'Give me two links', 'The store and its GitHub code.'], ['search', 'I check everything', 'Pages, buttons, speed, design and safety.'], ['list-checks', 'You pick the fixes', 'Each problem with a screenshot.'], ['file-text', 'Get your reports', 'Before and after, as PDFs.']];
+  const how = [['link-2', 'Give me the store link', 'Add its GitHub link if you want fixes.'], ['search', 'I check everything', 'Pages, buttons, speed, design and safety.'], ['list-checks', 'You pick the fixes', 'Or take only the report.'], ['file-text', 'Get your reports', 'As PDFs, ready to share.']];
   paint(stage({ scene: { kind: 'parts', key: 'home' }, cls: 'home' }, `<h1>${greet()}, ${esc(String(ME.user).split(' ')[0])}! <span>Let’s check a store.</span></h1>
-      <p class="lead">I visit the store like a shopper on a phone, a tablet and a big screen, find what’s broken, slow or off-design, and fix it for you. You only need two links.</p>
+      <p class="lead">I visit the store like a shopper on a phone, a tablet and a big screen, find what’s broken, slow or off-design, and fix it for you. Or I only write the report: then the store’s address is enough.</p>
       <div id="runCard">${(cardHtml = runCard())}</div>
       <div class="acts"><button class="btn ${open ? '' : 'go'} big" id="newBtn">Start a new checkup${open ? '' : ic('arrow-right', 20)}</button></div>
       <div class="readyline">${fails.length ? `<button class="ready" id="fixSetup"><span class="light fail"></span>${plural(fails.length, 'thing')} to set up first</button>` : HEALTH ? '<span class="ready"><span class="light ok"></span>This computer is ready</span>' : '&nbsp;'}</div>`,
@@ -1711,11 +1724,11 @@ function renderHome(first) {
       const res = (icon, cls, text) => `<span class="res ${cls}">${ic(icon, 20)}<span>${text}</span></span>`;
       const result = p.status === 'done' ? (p.applied ? res(p.gaps ? 'circle-help' : 'check', p.gaps ? 'amber' : 'ok', `${p.applied} fixed${p.gaps ? '<small>Not fully checked</small>' : ''}`) : serious ? res('triangle-alert', 'red', `${serious} serious${p.gaps ? '<small>Not fully checked</small>' : ''}`) : p.gaps ? res('circle-help', 'amber', 'Not fully checked') : res('check', 'ok', 'Looks good')) : p.status === 'error' ? res('triangle-alert', 'red', 'Didn’t finish') : p.status === 'interrupted' || p.status === 'running' || p.status === 'fixing' ? res('clock', 'amber', 'Paused') : res('circle-slash', 'grey', 'Stopped');
       const file = p.files?.finalReport || p.files?.bugReport;
-      return `<li class="proj" data-key="${esc(p.id || n)}"><div><b title="${esc(p.repo)}">${esc(name)}</b><span class="when">${esc(ago(p.endedAt))}${p.user ? `, by ${esc(p.user)}` : ''}</span></div>${result}
+      return `<li class="proj" data-key="${esc(p.id || n)}"><div><b title="${esc(p.repo)}">${esc(name)}</b><span class="when">${esc(ago(p.endedAt))}${p.user ? `, by ${esc(p.user)}` : ''}${p.reportOnly ? ', report only' : ''}</span></div>${result}
         <div class="acts">${file ? `<a class="btn plain small" href="${esc(file)}" target="_blank">${ic('file-text', 20)}Report</a>` : ''}${p.pr ? `<a class="btn plain small" href="${esc(p.pr)}" target="_blank" rel="noopener">${ic('git-pull-request', 20)}GitHub</a>` : ''}${p.resumable ? `<button class="btn solid small" data-resume="${esc(p.id)}" title="Finished steps are kept">${ic('play', 18)}Continue</button><button class="btn small" data-again="${n}">New</button>` : `<button class="btn small" data-again="${n}">${ic('rotate-cw', 18)}Check again</button>`}</div></li>`;
     }).join('')}</ul>` : '<p class="empty">No checkups yet. Your first one will show up here.</p>'}</section>
     <section class="sec"><h2>How it works</h2><ol class="how">${how.map(([icon, b, t]) => `<li>${ic(icon, 26)}<b>${b}</b><span>${t}</span></li>`).join('')}</ol></section>` }), first);
-  $('newBtn').onclick = async () => { if (!(await mayStart())) return; Object.assign(W, { step: 0, store: '', repo: '', design: null, designs: '', branch: '', config: '' }); view = 'wizard'; render(true); };
+  $('newBtn').onclick = async () => { if (!(await mayStart())) return; Object.assign(W, { step: 0, store: '', repo: '', report: false, design: null, designs: '', requests: '', branch: '', config: '' }); view = 'wizard'; render(true); };
   const fx = $('fixSetup'); if (fx) fx.onclick = showSetup;
   $('app').querySelectorAll('[data-resume]').forEach((b) => (b.onclick = async () => {
     if (!(await mayStart())) return;
@@ -1725,19 +1738,26 @@ function renderHome(first) {
   $('app').querySelectorAll('[data-again]').forEach((b) => (b.onclick = async () => {
     const p = RECENT[Number(b.dataset.again)];
     if (!(await mayStart())) return;
-    Object.assign(W, { store: p.store, repo: p.repo, designs: p.designs || '', design: !!p.designs, config: p.config || '', branch: p.branchIn || '', step: 3 });
+    Object.assign(W, { store: p.store, repo: p.repo, report: !!p.reportOnly, designs: p.designs || '', design: !!p.designs, config: p.config || '', branch: p.branchIn || '', step: 4 });
     choices.load(p.store, p);
     view = 'wizard'; render(true);
   }));
 }
 
 // ---------- wizard ----------
-const STEPS = ['Store', 'Code', 'Design', 'Go'];
+const STEPS = ['Store', 'Fixes', 'Design', 'Requests', 'Go'];
+const MAX_REQUESTS = 20;
+/** The person's own requests, one per line, as the server reads them (scripts/lib/requests.js). */
+const requestLines = (v) => [...new Set(String(v || '').split('\n').map((l) => l.replace(/^\s*(?:[-*•–]|\d{1,2}[.)])\s+/, '').trim()).filter((l) => /[\p{L}\p{N}]/u.test(l)))];
+/** The theme a pasted link points at (preview link, or the theme editor in the admin); '' = the live site. */
+const themeIn = (v) => /[?&]preview_theme_id=(\d{6,})|^(?:https?:\/\/)?admin\.shopify\.com\/.*\/themes\/(\d{6,})/i.exec(String(v).trim())?.slice(1).find(Boolean) || '';
+/** Code health reads the theme code: not possible in a report without it. */
+const canCheck = (k) => !(W.report && k === 'code');
 const storeOk = (v) => /^[a-z0-9][a-z0-9-]*(\.myshopify\.com)?$|^(https?:\/\/)?(admin\.shopify\.com\/store\/[a-z0-9-]+|[a-z0-9-]+(\.[a-z0-9-]+)+)(\/.*)?$/i.test(String(v).trim());
 const repoOk = (v) => /^(https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+|git@[\w.-]+:[\w.-]+\/[\w.-]+)/.test(String(v).trim());
 function renderWizard(first) {
   const s = W.step;
-  const stops = ['base', 'body', 'veena', 'cap'];
+  const stops = ['base', 'body', 'veena', 'earL', 'cap'];
   const fills = (id, list, label) => (RECENT.length ? `<div class="suggest">${[...new Set(list)].slice(0, 5).map((x) => `<button type="button" data-fill="${id}" data-v="${esc(x)}">${esc(label(x))}</button>`).join('')}</div>` : '');
   let mood = 'ask', title = '', lead = '', body = '';
   if (s === 0) {
@@ -1745,13 +1765,20 @@ function renderWizard(first) {
     body = `<input type="text" id="wStore" aria-label="Store address" value="${esc(W.store)}" placeholder="e.g. exclusivemarine.com.au" autocomplete="off" spellcheck="false">
       <div class="recog" id="wRecog" role="status"></div>
       ${fills('wStore', RECENT.map((p) => p.store), hostOf)}
-      <div class="helper">${ic('shield-check')}<span>Don’t worry: I never change the live store. I test a private copy of the theme that shoppers can’t see.</span></div>`;
+      <div class="helper">${ic('shield-check')}<span>Don’t worry: I never change the live store. Fixes are made on a private copy that shoppers can’t see.</span></div>`;
   } else if (s === 1) {
-    [mood, title, lead] = ['smile', 'Where does this store’s theme code live?', 'Paste its GitHub link. I make my fixes there, on a separate copy.'];
-    body = `<input type="text" id="wRepo" aria-label="GitHub link" value="${esc(W.repo)}" placeholder="https://github.com/your-team/store-theme" autocomplete="off" spellcheck="false">
+    const theme = themeIn(W.store);
+    [mood, title, lead] = ['smile', 'Should I fix things too?', 'I can fix what I find, or only write the report.'];
+    body = `<div class="choices">
+        <button type="button" class="choice ${W.report ? '' : 'on'}" aria-pressed="${!W.report}" data-mode="fix">${ic('wrench', 26)}<b>Check and fix</b><span>You pick the fixes. I need the GitHub link.</span></button>
+        <button type="button" class="choice ${W.report ? 'on' : ''}" aria-pressed="${W.report}" data-mode="report">${ic('file-text', 26)}<b>Report only</b><span>To share, or to fix by hand. No GitHub link.</span></button>
+      </div>
+      ${W.report ? `<div class="helper">${ic('eye')}<span>I check <b>${theme ? `theme ${esc(theme)}` : 'the live site'}</b>${theme ? ' from the link you pasted' : ''} and only look. ${theme ? 'Nothing is changed.' : 'I put nothing in the cart, so Add to cart and the way to checkout are not tested.'}</span></div>
+      ${theme ? '' : `<div class="helper">${ic('lightbulb')}<span>To check a theme that isn’t live yet, go back and paste its preview link (Shopify admin, Online Store, Themes, then Preview).</span></div>`}` : `<label class="lbl gap" for="wRepo">GitHub link of the theme</label>
+      <input type="text" id="wRepo" value="${esc(W.repo)}" placeholder="https://github.com/your-team/store-theme" autocomplete="off" spellcheck="false">
       <div class="recog" id="wRecog" role="status"></div>
-      ${fills('wRepo', RECENT.map((p) => p.repo), repoName)}
-      <div class="helper">${ic('lightbulb')}<span>Not sure? Ask your developer: “What’s the GitHub link for this store’s theme?” It looks like <b>github.com/team/store-name</b>.</span></div>`;
+      ${fills('wRepo', RECENT.map((p) => p.repo).filter(Boolean), repoName)}
+      <div class="helper">${ic('lightbulb')}<span>Not sure? Ask your developer: “What’s the GitHub link for this store’s theme?” It looks like <b>github.com/team/store-name</b>.</span></div>`}`;
   } else if (s === 2) {
     [title, lead] = ['Should I compare the store with a design?', 'Optional. I can check it pixel by pixel against Figma or an AI-made design.'];
     body = `<div class="choices">
@@ -1764,21 +1791,28 @@ function renderWizard(first) {
         <ol class="how3"><li>Open the design in Figma</li><li>Right-click the page or frame</li><li>“Copy link to selection”, paste here</li></ol>
         <div class="helper">${ic('image')}<span>Name Figma frames after the page (“Home”, “Product”, “Cart”) and I’ll match them by myself.</span></div>
       </div>`;
+  } else if (s === 3) {
+    [title, lead] = ['Anything special I should test?', 'Optional. Write it in your own words, one request per line.'];
+    body = `<label class="lbl" for="wRequests">Your requests for this store</label>
+      <textarea id="wRequests" rows="6" aria-describedby="wRecog" placeholder="The size chart opens on the product page and shows cm and inches&#10;Buy 2 shirts: the 10% discount shows in the cart&#10;On the phone, the menu closes when I tap outside it">${esc(W.requests)}</textarea>
+      <div class="recog" id="wRecog" role="status"></div>
+      <div class="helper">${ic('mouse-pointer-click')}<span>I try each one myself in a real browser, on the screens you pick, and show you the result with a screenshot. Say what should happen, so I know what is right.</span></div>
+      <div class="helper">${ic('shield-check')}<span>I never place orders, send forms or log in as a customer.${W.report && !themeIn(W.store) ? ' On the live site I also put nothing in the cart.' : ''} Please don’t write passwords here.</span></div>`;
   } else {
     const designN = W.design ? W.designs.split('\n').filter((l) => l.trim()).length : 0;
     [mood, title, lead] = ['happy', 'All set! Here’s the plan.', `${pastTime()}You can close this page: I keep working and you can come back.`];
     const tile = (attr, k, icon, label, on) => `<button type="button" class="tile ${on ? 'on' : ''}" aria-pressed="${on}" data-${attr}="${esc(k)}">${ic(icon, 20)}${esc(label)}${ic('check', 20)}</button>`;
     const row = (icon, name, val, go) => `<div>${ic(icon)}<b>${name}</b><span>${esc(val)}</span><button type="button" class="linkish" data-go="${go}" aria-label="Change ${name.toLowerCase()}">Change</button></div>`;
     body = `<div class="summary">
-        ${row('store', 'Store', hostOf(W.store), 0)}${row('code-xml', 'Theme code', repoName(W.repo), 1)}${row('pencil-ruler', 'Design', designN ? plural(designN, 'design link') : 'No design comparison', 2)}
+        ${row('store', 'Store', hostOf(W.store), 0)}${W.report ? row('file-text', 'Report only', themeIn(W.store) ? `Theme ${themeIn(W.store)}, no fixes` : 'Live site, no fixes', 1) : row('code-xml', 'Theme code', repoName(W.repo), 1)}${row('pencil-ruler', 'Design', designN ? plural(designN, 'design link') : 'No design comparison', 2)}${row('mouse-pointer-click', 'Your requests', requestLines(W.requests).length ? `${requestLines(W.requests).length} to test` : 'None', 3)}
       </div>
       <p class="lbl gap">What should I check?</p>
-      <div class="tiles">${SCOPES.map((k) => tile('scope', k, AREAS[k]?.[0] || 'check', AREAS[k]?.[1] || k, W.scopes.includes(k))).join('')}</div>
+      <div class="tiles">${SCOPES.filter(canCheck).map((k) => tile('scope', k, AREAS[k]?.[0] || 'check', AREAS[k]?.[1] || k, W.scopes.includes(k))).join('')}</div>
       <p class="lbl gap">On which screens?</p>
       <div class="tiles">${DEVICES.map(([k, i, l]) => tile('device', k, i, l, W.devices.includes(k))).join('')}</div>
       <details class="dev"><summary>Developer options</summary>
         <div class="grid2" style="margin-top:14px">
-          <div><label class="lbl" for="wBranch">Branch</label><input type="text" id="wBranch" value="${esc(W.branch)}" placeholder="main (default)"></div>
+          ${W.report ? '' : `<div><label class="lbl" for="wBranch">Branch</label><input type="text" id="wBranch" value="${esc(W.branch)}" placeholder="main (default)"></div>`}
           <div><label class="lbl" for="wConfig">Saved store settings</label><select id="wConfig" style="min-height:50px"><option value="">Create automatically</option>${(ME.stores || []).map((x) => `<option ${W.config === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
         </div>
         <label class="toggle-line"><input type="checkbox" id="wTriage" ${W.triage ? 'checked' : ''}> AI double-check of every problem (slower, fewer false alarms)</label>
@@ -1787,8 +1821,8 @@ function renderWizard(first) {
   paint(stage({ scene: { kind: 'steps', step: s, mood, key: 'wizard' }, cls: 'full wiz' }, `<h1>${title}</h1><p class="lead">${lead}</p>
     <div class="step" data-key="step${s}">${body}
     <div class="wiz-nav"><button class="btn" id="wBack">${s === 0 ? 'Cancel' : `${ic('arrow-left', 20)}Back`}</button><span class="spacer"></span>
-    ${s < 3 ? `<button class="btn go big" id="wNext">${s === 2 && W.design === null ? 'Skip' : 'Next'}${ic('arrow-right', 20)}</button>` : `<button class="btn go big" id="wStart">Start the checkup</button>`}</div></div>`,
-  { legend: `<ol class="legend four">${STEPS.map((l, i) => `<li class="${i === s ? 'cur' : i < s ? 'done' : 'wait'}" data-key="s${i}" data-part="${stops[i]}"${i === s ? ' aria-current="step"' : ''}><span class="no">${i < s ? ic('check', 16) : i + 1}</span>${i < s ? `<button class="linkish" type="button" data-go="${i}" aria-label="Back to ${l}">${l}</button>` : `<b>${l}</b>`}</li>`).join('')}</ol>` }), first);
+    ${s < 4 ? `<button class="btn go big" id="wNext">${(s === 2 && W.design === null) || (s === 3 && !requestLines(W.requests).length) ? 'Skip' : 'Next'}${ic('arrow-right', 20)}</button>` : `<button class="btn go big" id="wStart">Start the checkup</button>`}</div></div>`,
+  { legend: `<ol class="legend five">${STEPS.map((l, i) => `<li class="${i === s ? 'cur' : i < s ? 'done' : 'wait'}" data-key="s${i}" data-part="${stops[i]}"${i === s ? ' aria-current="step"' : ''}><span class="no">${i < s ? ic('check', 16) : i + 1}</span>${i < s ? `<button class="linkish" type="button" data-go="${i}" aria-label="Back to ${l}">${l}</button>` : `<b>${l}</b>`}</li>`).join('')}</ol>` }), first);
   if (wizStep !== s) { wizStep = s; pluck(0.9); }
   wireWizard();
 }
@@ -1802,6 +1836,13 @@ function wireWizard() {
   const a = $('app');
   const recog = () => {
     const r = $('wRecog'); if (!r) return;
+    if (W.step === 3) {
+      const n = requestLines($('wRequests').value).length;
+      r.className = `recog ${n > MAX_REQUESTS ? 'bad' : n ? 'ok' : ''}`;
+      r.textContent = n > MAX_REQUESTS ? `That is ${n}. I can take ${MAX_REQUESTS} in one checkup.` : n ? `Got it: ${plural(n, 'request')}${W.kept && $('wRequests').value === W.requests ? ', kept from last time' : ''}` : '';
+      $('wNext').firstChild.textContent = n ? 'Next' : 'Skip';
+      return;
+    }
     const [el, ok, good, bad] = W.step === 0 ? [$('wStore'), storeOk, (v) => `Got it: ${hostOf(v)}`, 'That doesn’t look like a store address yet.'] : [$('wRepo'), repoOk, (v) => `Got it: ${repoName(v)}`, 'Paste the full link, starting with https://github.com/…'];
     const v = el.value.trim();
     r.className = 'recog ' + (v ? (ok(v) ? 'ok' : 'bad') : '');
@@ -1811,6 +1852,7 @@ function wireWizard() {
     if ($('wStore')) W.store = $('wStore').value.trim();
     if ($('wRepo')) W.repo = $('wRepo').value.trim();
     if ($('wDesigns')) W.designs = $('wDesigns').value;
+    if ($('wRequests')) W.requests = $('wRequests').value;
     if ($('wBranch')) W.branch = $('wBranch').value.trim();
     if ($('wConfig')) W.config = $('wConfig').value;
     if ($('wTriage')) W.triage = $('wTriage').checked;
@@ -1818,15 +1860,18 @@ function wireWizard() {
   const next = () => {
     save();
     if (W.step === 0 && !storeOk(W.store)) return toast('Paste the store’s address first');
-    if (W.step === 1 && !repoOk(W.repo)) return toast('Paste the GitHub link first');
+    if (W.step === 1 && !W.report && !repoOk(W.repo)) return toast('Paste the GitHub link first, or choose “Report only”');
     if (W.step === 2) { if (W.design === null) W.design = false; if (W.design && !W.designs.trim()) return toast('Paste at least one design link, or choose “No”'); }
+    if (W.step === 3 && requestLines(W.requests).length > MAX_REQUESTS) return toast(`I can take ${MAX_REQUESTS} requests in one checkup`);
     if (W.step === 0) choices.load(W.store);
     W.step++; renderWizard();
   };
   const inp = a.querySelector('#wStore, #wRepo');
   if (inp) { inp.focus(); inp.addEventListener('input', recog); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') next(); }); recog(); }
+  if ($('wRequests')) { $('wRequests').addEventListener('input', recog); recog(); }
   a.querySelectorAll('[data-fill]').forEach((b) => (b.onclick = () => { $(b.dataset.fill).value = b.dataset.v; recog(); }));
   a.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { const g = Number(b.dataset.go); if (g < W.step) { save(); W.step = g; renderWizard(); } }));
+  a.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { save(); W.report = b.dataset.mode === 'report'; renderWizard(); }));
   a.querySelectorAll('[data-design]').forEach((b) => (b.onclick = () => { save(); W.design = b.dataset.design === 'yes'; renderWizard(); if (W.design) $('wDesigns').focus(); }));
   a.querySelectorAll('[data-scope]').forEach((b) => (b.onclick = () => { const k = b.dataset.scope; W.scopes = W.scopes.includes(k) ? W.scopes.filter((x) => x !== k) : [...W.scopes, k]; b.classList.toggle('on'); b.setAttribute('aria-pressed', W.scopes.includes(k)); }));
   a.querySelectorAll('[data-device]').forEach((b) => (b.onclick = () => { const k = b.dataset.device; W.devices = W.devices.includes(k) ? W.devices.filter((x) => x !== k) : [...W.devices, k]; b.classList.toggle('on'); b.setAttribute('aria-pressed', W.devices.includes(k)); }));
@@ -1834,14 +1879,15 @@ function wireWizard() {
   if ($('wNext')) $('wNext').onclick = next;
   if ($('wStart')) $('wStart').onclick = async (e) => {
     save();
-    if (!W.scopes.length) return toast('Pick at least one thing to check');
+    const scopes = W.scopes.filter(canCheck);
+    if (!scopes.length) return toast('Pick at least one thing to check');
     if (!W.devices.length) return toast('Pick at least one screen');
     const b = e.currentTarget;
     if (!(await mayStart())) return;
     b.disabled = true;
     b.innerHTML = '<span class="spin"></span> Starting…';
     try {
-      await post('/api/start', { repo: W.repo, store: W.store, branch: W.branch, config: W.config, scopes: W.scopes, devices: W.devices, triage: W.triage, designs: W.design ? W.designs.trim() : '' });
+      await post('/api/start', { reportOnly: W.report, repo: W.report ? '' : W.repo, store: W.store, branch: W.report ? '' : W.branch, config: W.config, scopes, devices: W.devices, triage: W.triage, designs: W.design ? W.designs.trim() : '', requests: W.requests.trim() });
       choices.save();
       view = 'home'; away = false; selected.clear(); seeded = null; celebrated = null;
     } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Start the checkup'; }
@@ -1855,16 +1901,20 @@ const LINES = {
   devserver: ['Setting up a private preview…', 'Shoppers can’t see it. The live store stays untouched.'],
   scan: ['Walking through the store like a shopper…', 'Clicking buttons, adding to cart, trying every screen size.'],
   design: ['Comparing the store with the design…', 'Checking spacing, sizes, fonts and colours.'],
+  requests: ['Testing your requests…', 'Trying each one myself, like a shopper would.'],
   triage: ['Double-checking what I found…', 'Making sure every problem is real, and putting it in plain words.'],
   report: ['Writing your report…', 'Screenshots and all.'],
   fix: ['Fixing the problems you picked…', 'Every fix goes on a separate copy of the code.'],
   retest: ['Checking that my fixes worked…', 'Visiting the pages again.'],
   final: ['Writing the final report…', 'Before and after, side by side.'],
 };
+// Report only: nothing is downloaded or uploaded, and the live site's cart is left alone.
+const REPORT_LINES = { setup: ['Finding the store…', 'For a report I only need its address.'], auth: ['Saying hello to the store…', 'Opening it like any visitor.'], scan: ['Walking through the store like a shopper…', 'Only looking: nothing on the store is changed.'] };
 // Percent of the current stage: checking (up to the bug report) or fixing (up to the final report).
 function stagePct() {
   const ph = S.phases || [];
-  const part = (S.fixes || []).length ? ph.slice(8) : ph.slice(0, 7);
+  const stop = ph.findIndex((p) => p.key === 'approval'); // not there in a report-only run: every step counts
+  const part = (S.fixes || []).length ? ph.slice(stop + 1) : ph.slice(0, stop < 0 ? undefined : stop);
   if (!part.length) return S.progress || 0;
   const v = part.reduce((s, p) => s + (p.status === 'done' || p.status === 'skipped' ? 1 : p.status === 'running' ? (p.progress || 0) / 100 : 0), 0) / part.length;
   return Math.min(99, Math.round(v * 100));
@@ -1904,7 +1954,7 @@ function renderStory(first) {
   if (!first && sig === storySig) return;
   storySig = sig;
   if (document.activeElement?.closest?.('#designQ') && !first) return; // don't disturb someone answering
-  const text = asking ? ['I have a quick question for you', `Which store page is each design? ${cur?.key === 'scan' ? 'I keep checking the store meanwhile.' : 'I’ll wait here.'}`] : LINES[cur?.key] || ['Working on it…', ''];
+  const text = asking ? ['I have a quick question for you', `Which store page is each design? ${cur?.key === 'scan' ? 'I keep checking the store meanwhile.' : 'I’ll wait here.'}`] : (S.input?.reportOnly && REPORT_LINES[cur?.key]) || LINES[cur?.key] || ['Working on it…', ''];
   const curPage = S.live?.current && cur?.key === 'scan' ? (S.live.pages || []).find((p) => p.key === S.live.current) : null;
   const count = testCount(cur);
   const title = count && !asking && /browser tests/i.test(cur.detail) ? `Test ${Math.min(count[0], count[1])} of ${count[1]}` : text[0];
@@ -1925,7 +1975,7 @@ function renderStory(first) {
       <p class="where">${fixing ? 'Fixing' : 'Checking'} <b>${esc(storeName())}</b>${!fixing && where.length ? ` on ${where.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : ''}.<br>${eta}</p>
       <button class="btn" id="stopBtn">Stop this checkup</button>`, { legend: rows, sheet: `${asking ? designQuestion() : ''}${resumedBanner()}
     <div class="cols"><div data-key="steps"><h2>Steps</h2>${stepList()}</div>
-      <div data-key="found">${found}</div>
+      <div data-key="found">${cur?.key === 'requests' ? requestList() : ''}${found}</div>
       ${workPanel(cur)}</div>` }), first);
   if (count && count[0] !== lastCount) { if (count[0] > lastCount && !first) pluck(1); lastCount = count[0]; }
   $('stopBtn').onclick = async () => {
@@ -1934,7 +1984,7 @@ function renderStory(first) {
   const log = $('storyLog');
   if (log && logAtEnd) log.scrollTop = log.scrollHeight;
   wireDesignQuestion();
-  document.querySelectorAll('.pg [data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
+  document.querySelectorAll('.pg [data-zoom], .asked [data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
 }
 /** After an interruption: say plainly that the run continued instead of starting over. */
 function resumedBanner() {
@@ -1951,7 +2001,7 @@ function stepList() {
 function workPanel(cur) {
   const now = S.activity || (cur ? `${cur.label}${cur.detail ? `: ${cur.detail}` : ''}` : S.design?.status === 'mapping' ? 'Waiting for your design answer' : 'Between steps…');
   const facts = [`<span class="saved" id="savedPill" title="If Narad stops (crash, restart, closed window), it continues from the last saved step.">${savedText()}</span>`, S.memoryMb && `${(S.memoryMb / 1024).toFixed(1)} GB memory free`, S.workers && `${plural(S.workers, 'browser')} at a time`, S.startedAt && `Started ${clock(S.startedAt)}, ${dur(Date.now() - Date.parse(S.startedAt))} ago`].filter(Boolean);
-  const tags = [S.domain && `Store <b>${esc(S.domain)}</b>`, S.devTheme && `Preview theme <b>${esc(S.devTheme.id)}</b> (${esc(S.devTheme.role)})`, S.devTheme?.previewUrl && `<a href="${esc(S.devTheme.previewUrl)}" target="_blank" rel="noopener">Open preview</a>`, S.branch && `Branch <code>${esc(S.branch)}</code>`, S.user && `Started by <b>${esc(S.user)}</b>`].filter(Boolean);
+  const tags = [S.domain && `Store <b>${esc(S.domain)}</b>`, S.devTheme && `${S.devTheme.live ? 'Live' : 'Preview'} theme <b>${esc(S.devTheme.id)}</b> (${esc(S.devTheme.role)})`, S.devTheme?.previewUrl && `<a href="${esc(S.devTheme.previewUrl)}" target="_blank" rel="noopener">${S.devTheme.live ? 'Open the store' : 'Open preview'}</a>`, S.branch && `Branch <code>${esc(S.branch)}</code>`, S.user && `Started by <b>${esc(S.user)}</b>`].filter(Boolean);
   return `<section class="hood" data-key="hood"><h2>Under the hood</h2><div class="nowline ${S.activity || cur ? '' : 'idle'}"><span class="light run"></span><span id="nowTxt">${esc(now)}</span></div>
     <pre class="console" id="storyLog" tabindex="0" aria-label="Log">${esc(logText(80))}</pre>
     <div class="facts">${facts.map((f) => (f.startsWith('<') ? f : `<span>${f}</span>`)).join('')}</div>
@@ -1982,10 +2032,10 @@ function wireResumeButtons() {
   if (go) go.onclick = async () => { go.disabled = true; try { await post('/api/resume', { id: S.id }); away = false; } catch (err) { toast(err.message); go.disabled = false; } };
   const over = $('overBtn');
   if (over) over.onclick = async () => {
-    if (!(await ask({ title: 'Check again from the beginning?', text: 'A new checkup downloads the theme again and redoes every step. “Continue” keeps what is finished.', ok: 'Check again', cancel: 'Keep my progress', mood: 'worry' }))) return;
+    if (!(await ask({ title: 'Check again from the beginning?', text: 'A new checkup redoes every step. “Continue” keeps what is finished.', ok: 'Check again', cancel: 'Keep my progress', mood: 'worry' }))) return;
     const i = S.input || {};
     over.disabled = true;
-    try { await post('/api/start', { repo: i.repo, store: i.store, branch: i.branch, config: i.config || '', scopes: i.scopes, devices: i.devices, triage: i.triage, designs: i.designs }); away = false; selected.clear(); seeded = null; } catch (err) { toast(err.message); over.disabled = false; }
+    try { await post('/api/start', { reportOnly: i.reportOnly, repo: i.repo, store: i.store, branch: i.branch, config: i.config || '', scopes: i.scopes, devices: i.devices, triage: i.triage, designs: i.designs, requests: i.requests }); away = false; selected.clear(); seeded = null; } catch (err) { toast(err.message); over.disabled = false; }
   };
 }
 
@@ -2041,6 +2091,7 @@ function renderReview(first) {
   paint(stage({ scene: { kind: 'solo', low: true, mood: serious ? 'smile' : 'happy', key: 'review' }, cls: 'review' }, `<div class="review-head"><h1>I found ${plural(items.length, 'thing')} worth your attention.</h1><p class="lead">${!fixable ? 'None of this can be fixed in the theme code. The report has the details.' : items.some((i) => i.fix_type === 'safe') ? 'The easy fixes are already on. Switch on anything else you want fixed, then press the button at the bottom.' : 'Switch on what you want fixed, then press the button at the bottom.'}</p>
     <div class="facts-row"><div class="sumtiles">${sum(serious, 'bad', 'Serious', 'Can lose sales or break things')}${sum(c.medium || 0, 'mid', 'Should fix', 'Hurts the experience')}${sum(c.low || 0, '', 'Small things', 'Polish and tidy-up')}${c.check ? sum(c.check, '', 'Please check', 'I’m not sure about these') : ''}</div>
     ${S.files?.bugReport ? `<a class="btn" href="${esc(S.files.bugReport)}" target="_blank">${ic('file-text', 20)}Download the report</a>` : ''}</div></div>`, { sheet: `
+    ${requestList()}
     <div class="filters" role="group" aria-label="Show">${chip('all', 'All', items.length)}${chip('fixable', 'I can fix', fixable)}${areas.map((a) => chip(a, `${ic(AREAS[a]?.[0] || 'search', 18)}${esc(AREAS[a]?.[1] || a)}`, items.filter((i) => i.area === a).length)).join('')}</div>
     <div class="cards">${list.map((i) => pcard(i)).join('') || '<p class="muted">Nothing here.</p>'}</div>
     ${goodToKnow()}
@@ -2054,7 +2105,7 @@ function renderReview(first) {
     card.classList.toggle('on', cb.checked);
     updateDock(); pluck(0.8); if (cb.checked) { fig.hop = 0.5; wake(); }
   }));
-  a.querySelectorAll('.pcard [data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
+  a.querySelectorAll('.pcard [data-zoom], .asked [data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
   a.querySelectorAll('[data-preview]').forEach((b) => (b.onclick = async () => { b.disabled = true; b.innerHTML = '<span class="spin"></span> Preparing…'; try { await post('/api/preview', { id: b.dataset.preview }); } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Show me the change'; } }));
   $('skipBtn').onclick = async () => {
     if (await ask({ title: 'Finish without fixing anything?', text: 'You keep the bug report. Nothing in the store’s code is changed.', ok: 'Just the report', cancel: 'Go back to fixes' })) post('/api/skip-fixes').catch((e) => toast(e.message));
@@ -2065,10 +2116,20 @@ function renderReview(first) {
     try { await post('/api/approve', { ids: [...selected] }); } catch (err) { toast(err.message); $('fixBtn').disabled = false; }
   };
 }
+const ASKED = { works: ['Works', 'check', 'ok'], problem: ['Problem', 'triangle-alert', 'red'], cannot_check: ['Not checked', 'circle-help', 'amber'], not_tested: ['Not checked', 'circle-help', 'amber'], testing: ['Testing now', 'search', ''], waiting: ['Waiting', 'clock', 'muted'] };
+/** The person's own requests and the answer to each. */
+function requestList() {
+  if (!S.requests?.length) return '';
+  return `<section class="sec" data-key="requests"><h2>Your requests</h2><ul class="asked">${S.requests.map((r) => {
+    const [word, icon, cls] = r.after?.status === 'works' ? ['Works after the fix', 'check', 'ok'] : ASKED[(r.after || r).status] || ASKED.waiting;
+    const now = r.after || r;
+    return `<li data-key="${esc(r.id)}"><span class="state ${cls}">${ic(icon, 20)}${word}</span><div><b>${esc(r.text)}</b>${now.summary ? `<p>${esc(now.summary)}</p>` : ''}${now.question && now.question !== now.summary ? `<p class="muted">${esc(now.question)}</p>` : ''}${r.after && r.summary ? `<p class="muted">Before the fix: ${esc(r.summary)}</p>` : ''}${r.tested?.length || now.shot ? `<div class="more">${now.shot ? `<button type="button" class="linkish" data-zoom="${esc(now.shot)}">See the screenshot</button>` : ''}${r.tested?.length ? `<details><summary>How I tested it${r.devices?.length ? ` (${r.devices.map((d) => DEVICE[d]?.toLowerCase() || d).map(esc).join(', ')})` : ''}</summary><ol>${r.tested.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}</div>` : ''}</div></li>`;
+  }).join('')}</ul></section>`;
+}
 /** What was not checked, and why: not run is not the same as passed. */
 function goodToKnow() {
   const left = new Map();
-  for (const n of S.notTested || []) left.set(n.reason, [...(left.get(n.reason) || []), n.test]);
+  for (const n of (S.notTested || []).filter((x) => !x.request)) left.set(n.reason, [...(left.get(n.reason) || []), n.test]);
   const notes = S.notes || [];
   if (!left.size && !notes.length) return '';
   return `<section class="sec gaps">${left.size ? `<h2>Not checked</h2><p class="muted">I could not check these, so they may still have problems.</p><ul>${[...left].map(([why, tests]) => `<li>${esc([...new Set(tests)].slice(0, 4).join(', '))}${tests.length > 4 ? ' and more' : ''}: ${esc(why)}</li>`).join('')}</ul>` : ''}${notes.length ? `<h2>Good to know</h2><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</section>`;
@@ -2097,7 +2158,7 @@ function pcard(i) {
   const pv = (S.previews || {})[i.id];
   const where = [...new Set([...(i.pages || []).slice(0, 2).map(pageName), ...(i.devices || []).map((d) => DEVICE[d] || d)])];
   let pvHtml = '';
-  if (i.fix_type === 'risky') {
+  if (i.fix_type === 'risky' && !S.input?.reportOnly) {
     if (!pv) pvHtml = `<button class="btn small" data-preview="${esc(i.id)}">Show me the change</button>`;
     else if (pv.status === 'working') pvHtml = '<div class="preview"><span class="spin"></span> Preparing the change so you can see it first…</div>';
     else if (pv.status === 'ready') pvHtml = `<div class="preview">${esc(pv.summary || 'Here’s the change I’d make.')}<details><summary>See the code change</summary>${diff(pv.diff)}</details></div>`;
@@ -2108,6 +2169,7 @@ function pcard(i) {
     ${img ? `<button type="button" class="shot" style="background-image:url('${cssUrl(img)}')" data-zoom="${esc(img)}" aria-label="Open the screenshot">${count}</button>` : `<div class="shot noimg">${ic(AREAS[i.area]?.[0] || 'search', 40)}${count}</div>`}
     <div>
       <h3><span class="no">${(S.items || []).indexOf(i) + 1}</span><span>${esc(i.plain || i.title)}</span></h3>
+      ${i.asked ? `<p class="askedfor">You asked: “${esc(i.asked)}”</p>` : ''}
       ${i.impact ? `<p class="impact">${esc(i.impact)}</p>` : ''}
       <div class="meta-line"><b class="${sevCol}">${sevTxt}</b>${where.length ? `<span>${where.map(esc).join(', ')}</span>` : ''}${sure ? `<span class="${sure[2]}">${ic(sure[1], 18)}${sure[0]}</span>` : ''}</div>
       ${pvHtml}
@@ -2115,7 +2177,7 @@ function pcard(i) {
       <details><summary>For developers</summary><div class="kv"><b>Issue</b><span>${esc(i.title)}</span><b>Where</b><span>${esc(i.cause || 'Not known')}</span>${i.fix ? `<b>Suggested fix</b><span>${esc(i.fix)}</span>` : ''}<b>Type</b><span>${esc(i.category)}, ${esc(i.id)}</span></div>${code(i.excerpt)}</details>
     </div>
     <div class="side"><span class="kind ${kCls}">${ic(kIcon, 20)}${kTxt}</span>
-      ${i.fix_type === 'none' ? `<span class="why">${esc(WHY_NONE[i.category] || 'Not a code problem.')}</span>` : `<label class="switch"><input type="checkbox" ${selected.has(i.id) ? 'checked' : ''}><span class="track"></span><span>Fix it</span></label>`}</div>
+      ${i.fix_type === 'none' ? `<span class="why">${esc(WHY_NONE[i.category] || 'Not a code problem.')}</span>` : S.input?.reportOnly ? '' : `<label class="switch"><input type="checkbox" ${selected.has(i.id) ? 'checked' : ''}><span class="track"></span><span>Fix it</span></label>`}</div>
   </article>`;
 }
 
@@ -2134,7 +2196,8 @@ function renderDone(first) {
   const [mood, title, text] = fixed ? ['happy', `All done! ${`I fixed ${plural(fixed, 'thing')}.`.replaceAll(' ', '\u00a0')}`, `${left}Your reports are ready. The live store hasn’t changed: the fixes wait for a developer’s OK.`]
     : fixes.length ? ['worry', 'I couldn’t fix what you picked.', 'See “What I did” for each one. Your reports are ready, and the live store hasn’t changed.']
     : unsure ? ['worry', 'I couldn’t check everything.', 'I found no problems in what I could check, but some checks did not run. See “Not checked” below.']
-      : empty ? ['happy', 'Great news: nothing needs fixing!', 'Your report is ready.'] : ['happy', 'All done!', 'Here’s your report. No fixes were made.'];
+      : empty ? ['happy', 'Great news: nothing needs fixing!', 'Your report is ready.']
+        : S.input?.reportOnly ? ['happy', 'Your report is ready.', `I found ${plural(S.items.length, 'thing')}. I only looked: nothing on the store was changed.`] : ['happy', 'All done!', 'Here’s your report. No fixes were made.'];
   const before = (!unsure && S.scores) || {};
   const after = S.scoresAfter || before;
   const bars = Object.keys(AREAS).filter((k) => typeof before[k] === 'number').map((k) => {
@@ -2153,11 +2216,14 @@ function renderDone(first) {
       <div class="acts">${S.files?.finalReport ? `<a class="btn go big" href="${esc(S.files.finalReport)}" target="_blank">${ic('file-text')}Final report (before &amp; after)</a>` : ''}${S.files?.bugReport ? `<a class="btn ${S.files?.finalReport ? '' : 'go'} big" href="${esc(S.files.bugReport)}" target="_blank">${S.files?.finalReport ? 'First report' : `${ic('file-text')}The report`}</a>` : ''}</div></div>`, { sheet: `
     ${send}
     ${bars || fixes.length ? `<div class="two">${bars ? `<section class="sec"><h2>${S.scoresAfter ? 'Before and after' : 'Store health'}</h2>${bars}</section>` : ''}${fixes.length ? `<section class="sec"><h2>What I did</h2><ul class="fixlist">${fixes.map((f, n) => fixRow(f, n)).join('')}</ul></section>` : ''}</div>` : ''}
+    ${requestList()}
+    ${S.input?.reportOnly && (S.items || []).length ? `<section class="sec"><h2>What I found</h2><div class="cards">${S.items.map(pcard).join('')}</div></section>` : ''}
     ${goodToKnow()}
     <div class="acts mid" style="margin-top:40px"><button class="btn" id="againBtn">Check another store</button></div>` }), first);
   if (first) setTimeout(() => document.querySelectorAll('.meter i').forEach((el) => (el.style.width = el.dataset.w + '%')), 420);
   if (celebrated !== S.id) { celebrated = S.id; if (!unsure) { setTimeout(strum, 420); setTimeout(strum, 1500); } loadRecent(); }
-  $('againBtn').onclick = () => { away = true; Object.assign(W, { step: 0, store: '', repo: '', design: null, designs: '' }); view = 'wizard'; render(true); };
+  $('againBtn').onclick = () => { away = true; Object.assign(W, { step: 0, store: '', repo: '', report: false, design: null, designs: '', requests: '' }); view = 'wizard'; render(true); };
+  $('app').querySelectorAll('.pcard [data-zoom], .asked [data-zoom]').forEach((el) => (el.onclick = () => zoom(el.dataset.zoom)));
   const b = $('prBtn');
   if (b) b.onclick = () => {
     const m = modal(`<h2>Send the fixes to GitHub?</h2><p class="muted">This is safe:</p><div class="todo ticks"><div>${ic('check')}<span>It creates a review request on GitHub for this store’s theme.</span></div><div>${ic('check')}<span>It does <b>not</b> change the live store.</span></div><div>${ic('check')}<span>It does <b>not</b> approve or merge anything: a developer does that.</span></div></div><div class="row"><span class="spacer"></span><button class="btn" data-close>Not now</button><button class="btn solid" id="prGo">Yes, send</button></div>`);
@@ -2199,6 +2265,9 @@ function explain(err) {
   if (/Storefront (is )?\S+ (protected|rejected)/i.test(e)) return ['The store is password protected.', ['Press “Try again”: I’ll ask you for the store password.']];
   if (/usage limit/i.test(e)) return ['Claude’s usage limit is reached.', ['Finished fixes are saved. The others wait.', 'When the limit resets (the time may be in the technical details), press “Try again”.']];
   if (/could not verify theme role/i.test(e)) return ['Shopify didn’t answer when I double-checked the preview theme.', ['This is usually a short network or login hiccup, not a problem with the store. Nothing was changed.', `If it happens again, on the Narad computer run <code>shopify theme list --store ${esc(S.domain || host)}</code> and log in.`, 'Then press “Try again”.']];
+  if (/preview link is invalid or expired/i.test(e)) return ['That theme link doesn’t work.', ['The store showed another theme than the one in the link, so I stopped.', 'Get a fresh link: Shopify admin, Online Store, Themes, then Preview.', 'Start a new checkup with it.']];
+  if (/window\.Shopify\.theme not found/i.test(e)) return ['I couldn’t find a Shopify theme at that address.', ['Open the address in your browser: is it the shop itself?', 'Start a new checkup with the shop’s address.']];
+  if (/could not load storefront/i.test(e)) return ['I couldn’t open the store.', ['Open the address in your browser to see if it works.', 'Then press “Try again”.']];
   if (/LIVE theme|BLOCKED|Guard blocked/i.test(e)) return ['I stopped to keep the live store safe.', ['Something pointed me at the live theme, so I stopped before changing anything. Nothing was touched.', 'Ask a developer to look at the technical details.']];
   if (/is invalid|ENV VAR NAME/i.test(e)) return ['The saved settings for this store have a mistake.', ['Ask a developer to fix the file named in the technical details.', 'Then press “Try again”.']];
   if (/store link|Store link|not a Shopify store|Shopify\.shop/i.test(e)) return ['I couldn’t recognise that store address.', ['Use the shop’s .myshopify.com address (Shopify admin, then Settings, then Domains).', 'Start a new checkup with it.']];
@@ -2222,7 +2291,7 @@ function renderError(first) {
     const i = S.input || {};
     const b = e.currentTarget;
     b.disabled = true;
-    try { await post('/api/start', { repo: i.repo, store: i.store, branch: i.branch, config: i.config || '', scopes: i.scopes, devices: i.devices, triage: i.triage, designs: i.designs }); away = false; selected.clear(); seeded = null; } catch (err) { toast(err.message); b.disabled = false; }
+    try { await post('/api/start', { reportOnly: i.reportOnly, repo: i.repo, store: i.store, branch: i.branch, config: i.config || '', scopes: i.scopes, devices: i.devices, triage: i.triage, designs: i.designs, requests: i.requests }); away = false; selected.clear(); seeded = null; } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 

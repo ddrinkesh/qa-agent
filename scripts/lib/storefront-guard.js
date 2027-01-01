@@ -42,7 +42,8 @@ export async function checkStorefront(cfg) {
       const t = window.Shopify && window.Shopify.theme;
       return t ? { id: t.id, name: t.name, role: t.role, schema_name: t.schema_name, schema_version: t.schema_version } : null;
     });
-    return evaluateStorefront(theme, cfg);
+    // host: where visitors land (the public domain, when the myshopify address redirects to it)
+    return { ...evaluateStorefront(theme, cfg), host: session.store_hosts?.[0] };
   } catch (e) {
     return { ok: false, code: 1, message: `BLOCKED: could not load storefront: ${e.message}` };
   } finally {

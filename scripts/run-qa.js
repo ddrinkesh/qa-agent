@@ -182,7 +182,8 @@ if (resumed) console.log(`Resuming: ${Object.keys(meta.steps).filter(finished).j
 const parallel = [];
 if (browserScopes.length) parallel.push(step('playwright', runPlaywright));
 
-if (scopes.includes('code') || scopes.includes('security')) {
+// Report only: there is no theme code to read. The report says so; the security score stays n/a.
+if (!cfg.report_only && (scopes.includes('code') || scopes.includes('security'))) {
   parallel.push(
     step('static', async () => {
       const tp = await resolveThemePath(cfg, themeId, { refresh: true }); // yesterday's download is not today's theme

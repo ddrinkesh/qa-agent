@@ -142,8 +142,9 @@ export function buildReport(runDir) {
   // No Functional score when a critical-path check (@smoke or the buying walk) could not run.
   const pathRefused = notTested.some((n) => n.stopped && (n.tags?.includes('@smoke') || /shopper walk: browse/.test(n.test)));
 
-  // Checks the user did not select stay out, also when a selected test noticed them.
-  const issues = mergeFindings(all.filter((f) => scopes.includes(f.area))).map((f, i) => ({ id: `QA-${String(i + 1).padStart(3, '0')}`, ...f, triage: 'pending' }));
+  // Checks the user did not select stay out, also when a selected test noticed them. What the person
+  // asked for in their own words always counts.
+  const issues = mergeFindings(all.filter((f) => scopes.includes(f.area) || f.source === 'request')).map((f, i) => ({ id: `QA-${String(i + 1).padStart(3, '0')}`, ...f, triage: 'pending' }));
 
   // An area whose producing step failed, or whose raw output is missing, has no score (n/a):
   // a check that did not run must not look like a clean 100.

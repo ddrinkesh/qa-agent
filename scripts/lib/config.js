@@ -144,6 +144,15 @@ function deepMerge(base, over) {
   return out;
 }
 
+/**
+ * Dashboard "Report only": no theme code and no admin access, the store is only looked at.
+ * themeId: the theme of a pasted preview link; empty = the live site, as a read-only audit.
+ * Nothing in the store file can turn a write back on.
+ */
+export function asReportOnly(cfg, { domain, themeId } = {}) {
+  return Object.assign(cfg, { report_only: true, access: 'storefront', audit_live: true, domain: domain || cfg.domain, preview_theme_id: themeId ? String(themeId) : undefined, local_theme_path: undefined, checkout_mode: 'reach_only', dev_store: false });
+}
+
 /** Load a store config. Throws on validation errors. themeId: theme to test in this run (--theme). */
 export function loadStore(name, { scopes = SCOPES, themeId = process.env.QA_THEME_ID } = {}) {
   const file = storePath(name);
@@ -159,6 +168,7 @@ export function loadStore(name, { scopes = SCOPES, themeId = process.env.QA_THEM
   if (process.env.QA_OVERRIDE_PREVIEW_THEME_ID) cfg.preview_theme_id = process.env.QA_OVERRIDE_PREVIEW_THEME_ID;
   if (process.env.QA_OVERRIDE_LOCAL_THEME_PATH) cfg.local_theme_path = process.env.QA_OVERRIDE_LOCAL_THEME_PATH;
   if (process.env.QA_OVERRIDE_PREVIEW_THEME_ID || process.env.QA_OVERRIDE_DOMAIN) cfg.access = 'admin';
+  if (process.env.QA_OVERRIDE_REPORT_ONLY === '1') asReportOnly(cfg, { domain: process.env.QA_OVERRIDE_DOMAIN, themeId: process.env.QA_OVERRIDE_PREVIEW_THEME_ID });
   if (themeId) cfg.preview_theme_id = String(themeId); // before validation: the store file may have none
   if (cfg.local_theme_path) cfg.local_theme_path = path.resolve(ROOT, cfg.local_theme_path);
   const { errors, warnings } = validate(cfg, scopes);

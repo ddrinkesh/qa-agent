@@ -117,6 +117,25 @@ function issueCard(f) {
   </section>`;
 }
 
+function requestCard(r, i) {
+  const [word, color] = { works: [r.after ? 'Works after the fix' : 'Works', C.ok], problem: [r.after ? 'Problem still there or new' : 'Problem found', C.red] }[(r.after || r).status] || ['Could not be checked', C.amber];
+  const rows = [
+    r.summary && ['What happened', esc(r.summary)],
+    r.tested.length && ['How it was tested', esc(r.tested.join(' → '))],
+    r.devices.length && ['Screens', esc(r.devices.join(', '))],
+    r.question && ['Why not checked', esc(r.question)],
+    r.issues.length && ['Issue', esc(r.issues.join(', '))],
+    r.after?.summary && ['After the fix', esc(r.after.summary)],
+  ].filter(Boolean);
+  const shot = img(r.screenshotAbs);
+  return `<section class="issue">
+    <div class="issue-head"><b style="color:${color}">${word}</b><span class="id">Request ${i + 1}</span></div>
+    <h3>${esc(r.text)}</h3>
+    <table class="kv">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
+    ${shot ? `<div class="visual small">${shot}</div>` : ''}
+  </section>`;
+}
+
 function fixCard(x) {
   const status = { fixed: ['Fixed', C.ok], still_failing: ['Still failing', C.red], not_retested: ['Applied, not re-tested', C.amber], rejected: ['Not applied (rejected)', C.grey], failed: ['Fix failed', C.red], no_change: ['No change made', C.grey], blocked: ['Blocked by policy', C.red] }[x.outcome] || [x.outcome, C.grey];
   return `<section class="issue">
@@ -148,7 +167,7 @@ table.list{width:100%;border-collapse:collapse;font-size:10px} table.list th,tab
 .issue-head{display:flex;gap:16px;align-items:baseline;color:${C.muted}} .issue-head b{font-weight:700} .id{margin-left:auto;font-weight:600}
 table.kv{border-collapse:collapse;width:100%} table.kv th{width:120px;text-align:left;color:${C.muted};font-weight:600;padding:2px 8px 2px 0;vertical-align:top} table.kv td{padding:2px 0;word-break:break-word}
 code{font:9.5px/1.4 ui-monospace,Menlo,Consolas,monospace;background:${C.tint};border-radius:2px;padding:1px 4px}
-.visual{margin-top:9px} .shot{max-width:100%;max-height:420px;border:1px solid ${C.edge};border-radius:3px;display:block}
+.visual{margin-top:9px} .visual.small .shot{max-height:260px} .shot{max-width:100%;max-height:420px;border:1px solid ${C.edge};border-radius:3px;display:block}
 pre.code,pre.diff{font:9px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#10245C;color:#D9E2F8;border-radius:3px;padding:9px 11px;white-space:pre-wrap;word-break:break-all;margin:9px 0 0}
 pre.code i{display:inline-block;width:34px;color:#93A9DF;font-style:normal} pre.code .hl{background:#2B4A9E;display:inline-block;width:100%}
 pre.diff .add{color:#7FE0B8} pre.diff .del{color:#FFA3B1} pre.diff .hunk{color:#FFD58A} pre.diff .meta{color:#A9BCEB}
@@ -161,14 +180,20 @@ export function renderHtml(m) {
   L.push(`<div class="brandbar">${logo()}<div class="by"><b>Narad</b> Shopify QA<br>Teeno lok ki khabar. Desktop, tablet, mobile.</div></div><div class="cover">${narad()}${scale(counts)}<div class="in"><h1>${esc(m.title)}</h1><div class="muted">${esc(m.subtitle || '')}</div></div></div>
     <div class="meta-grid">
       <b>Store</b><span>${esc(m.store)} (${esc(m.domain)})</span>
-      <b>Theme tested</b><span>${esc(m.themeId)}${m.themeName ? ` “${esc(m.themeName)}”` : ''} — Shopify CLI development theme</span>
-      <b>Repository</b><span>${esc(m.repo)}${m.baseRef ? ` @ ${esc(m.baseRef)}` : ''}</span>
+      <b>Theme tested</b><span>${esc(m.themeId)}${m.themeName ? ` “${esc(m.themeName)}”` : ''} — ${m.reportOnly ? `${m.live ? 'live' : 'preview'} theme, only looked at` : 'Shopify CLI development theme'}</span>
+      ${m.repo ? `<b>Repository</b><span>${esc(m.repo)}${m.baseRef ? ` @ ${esc(m.baseRef)}` : ''}</span>` : ''}
       ${m.branch ? `<b>Fix branch</b><span><code>${esc(m.branch)}</code> (local, not pushed)</span>` : ''}
-      <b>Commit</b><span>${esc(m.commit || 'n/a')}</span>
+      ${m.repo ? `<b>Commit</b><span>${esc(m.commit || 'n/a')}</span>` : ''}
       <b>Date</b><span>${esc(m.date)}</span>
       <b>Scopes</b><span>${esc((m.scopes || []).join(', '))} · devices ${esc((m.devices || []).join(', '))}</span>
     </div>`);
   if (m.notes?.length) L.push(m.notes.map((n) => `<div class="banner">${esc(n)}</div>`).join(''));
+
+  if (m.requests?.length) {
+    const works = m.requests.filter((r) => (r.after || r).status === 'works').length;
+    L.push(`<h2>Your requests (${m.requests.length})</h2><div class="muted">Tested on request, on top of the standard checks. ${works} of ${m.requests.length} work.</div><div class="gap"></div>`);
+    m.requests.forEach((r, i) => L.push(requestCard(r, i)));
+  }
 
   L.push('<h2>Scores</h2><div class="scores">');
   for (const a of AREAS) L.push(scoreRow(AREA_LABEL[a], m.scores?.[a], m.scoresBefore?.[a]));
