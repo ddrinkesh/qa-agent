@@ -14,9 +14,11 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { execFile, execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
-import { ROOT, SCOPES, loadStore, storefrontUrl } from '../lib/config.js';
+import { ROOT, SCOPES, loadStore, storefrontUrl, secret } from '../lib/config.js';
 import { registerDuplicate, writeJson, STATE_DIR } from '../lib/state.js';
-import { redact } from '../lib/redact.js';
+import { redact, registerSecret } from '../lib/redact.js';
+import { envFileValue, saveEnvValue } from '../lib/env-file.js';
+import { login, LOCKED } from '../lib/storefront-auth.js';
 import { listThemes } from '../lib/shopify-cli.js';
 import { guard } from '../guard-theme.js';
 import { blockWrites } from '../lib/write-block.js';
@@ -229,6 +231,50 @@ export class Session extends EventEmitter {
     this.pipeline();
   }
 
+  /** Stopped because the store password is missing or wrong: the page shows a password box. */
+  needsPassword() {
+    return this.status === 'error' && LOCKED.test(this.error || '') && this.canResume();
+  }
+
+  /**
+   * The password typed in the dashboard: tried on the store first, saved on this PC only when it
+   * works, then the run continues. It is never logged or kept in the run's files.
+   * current: false when another run took over while the password was being tried.
+   */
+  async givePassword(input, current = () => true) {
+    if (!this.needsPassword()) throw new Error('This checkup is not waiting for a store password.');
+    if (this.tryingPassword) throw new Error('I am still trying the last password. One moment.');
+    const password = String(input ?? '').trim();
+    if (!password) throw new Error('Type the store password first.');
+    if (password.length > 200 || /[\u0000-\u001f]/.test(password)) throw new Error('That does not look like a store password.');
+    const cfg = this.cfg || Object.assign(loadStore(this.slug, { scopes: [] }), { domain: this.domain });
+    this.tryingPassword = true;
+    let locked;
+    try {
+      const s = await login(cfg, { password, save: false });
+      await s.browser.close();
+      locked = s.protected;
+    } catch (e) {
+      if (LOCKED.test(e.message)) throw new Error('That password does not open the store. Check it and try again.');
+      if (/HTTP 429/.test(e.message)) throw new Error('Shopify refuses more tries for now. Wait a few minutes, then try again.');
+      throw new Error('I could not reach the store to try the password. Check the internet connection and try again.');
+    } finally {
+      this.tryingPassword = false;
+    }
+    if (!current() || !this.needsPassword()) throw new Error('This checkup was stopped or continued in the meantime.');
+    if (locked) {
+      registerSecret(password);
+      process.env[cfg.password_env] = password;
+      try {
+        saveEnvValue(cfg.password_env, password);
+        this.say(`The store password works. Saved on this PC as ${cfg.password_env}.`);
+      } catch (e) {
+        this.notes.push(`The store password works but could not be saved on this PC (${redact(e.message)}). Narad asks for it again after a restart.`);
+      }
+    }
+    this.resume('user');
+  }
+
   /** The dashboard is shutting down (Ctrl+C, window closed): stop the work but keep it resumable. */
   async pause() {
     if (!['running', 'fixing'].includes(this.status)) return;
@@ -310,9 +356,10 @@ export class Session extends EventEmitter {
       scoresAfter: this.finalScores || null,
       counts: this.report1?.counts || null,
       notes: [...new Set([...this.notes, ...(this.report1?.setup_notes || []), ...(this.report1?.discovery_notes || [])])],
-      notTested: (this.report1?.not_tested || []).slice(0, 40).map((n) => ({ test: n.test, reason: redact(String(n.reason || '')).slice(0, 200) })),
+      notTested: [...this.uncheckedSteps(), ...(this.report1?.not_tested || [])].slice(0, 40).map((n) => ({ test: n.test, reason: redact(String(n.reason || '')).slice(0, 200) })),
       resumable: this.canResume(),
       resumeFrom: this.canResume() ? this.resumePoint()?.label : null,
+      askPassword: this.needsPassword(),
       resumes: this.resumes.slice(-5),
       interruptedAt: this.interruptedAt || null,
       interruptedFrom: this.interruptedFrom || null,
@@ -326,6 +373,17 @@ export class Session extends EventEmitter {
   }
 
   // ---------- helpers ----------
+  /** Engine steps that failed, and browser checks that ran no test: not run is not passed. */
+  uncheckedSteps() {
+    const r = this.report1;
+    if (!r) return [];
+    const names = { playwright: 'Store pages in the browser', static: 'Theme code', discover: 'Finding pages to test', speed: 'Page speed' };
+    const out = Object.entries(r.steps || {}).filter(([, v]) => v.status !== 'ok').map(([k, v]) => ({ test: names[k] || k, reason: v.error || v.status }));
+    const browserScopes = (r.scopes || []).some((s) => !['code', 'security', 'speed'].includes(s));
+    if (browserScopes && r.steps?.playwright?.status === 'ok' && !r.playwright?.total) out.push({ test: names.playwright, reason: 'No browser test ran' });
+    return out;
+  }
+
   /** Screenshot of the store page an issue is on (taken by the scan), as a dashboard URL. */
   pageShot(page, device) {
     if (!page || !this.run1) return null;
@@ -492,6 +550,7 @@ export class Session extends EventEmitter {
       if (!isDone(P('report')) || !this.views1) await this.run(() => this.initialReport(), 'report');
 
       if (!isDone(P('approval'))) {
+        if (!this.items.length) return this.finishWithoutFixes('Nothing to fix');
         // Nothing runs while the person reviews.
         this.status = 'awaiting_approval';
         this.setPhase('approval', { status: 'running', progress: 50, detail: 'Select the bugs to fix' });
@@ -609,7 +668,31 @@ export class Session extends EventEmitter {
     this.parseDesigns();
   }
 
+  /** Can the store be opened? Asked before the upload, so a missing password does not cost minutes. */
+  async checkStorePassword() {
+    if (!this.design.links.length && this.scopes.every((s) => ['code', 'security'].includes(s))) return; // no store page is opened
+    const attempt = () => login(this.cfg, { save: false }).then((s) => s.browser.close());
+    this.setPhase('auth', { detail: 'Checking if the store has a password page' });
+    try {
+      await attempt().catch((e) => {
+        // The file may have been edited since Narad started.
+        const name = this.cfg.password_env;
+        const saved = envFileValue(name);
+        if (!LOCKED.test(e.message) || !saved || saved.trim() === secret(this.cfg, 'password')) throw e;
+        registerSecret(saved);
+        process.env[name] = saved;
+        return attempt();
+      });
+    } catch (e) {
+      if (LOCKED.test(e.message) || /HTTP 429/.test(e.message)) throw e;
+      // Anything else is not about the password: the steps below and the scan report it.
+      this.say(`Could not open the store to look for a password page: ${String(e.message).split('\n')[0]}`);
+    }
+    this.check();
+  }
+
   async checkAuth() {
+    await this.checkStorePassword();
     this.say(`Checking Shopify CLI access to ${this.domain}`);
     let themes;
     try {
@@ -769,6 +852,9 @@ export class Session extends EventEmitter {
         // 3 = finished, but some steps did not complete (listed in run.json, noted below).
         if ((code !== 0 && code !== 3) || !runDir) return reject(new Error(`engine failed (exit ${code}): ${redact(out).trim().split('\n').slice(-4).join(' | ')}`));
         const steps = readJson(path.join(runDir, 'run.json'), {}).steps || {};
+        // Nobody could open the store: stop and say so, instead of a report that looks clean.
+        const locked = Object.values(steps).map((v) => v.error || '').find((e) => LOCKED.test(e) || /refuses more password tries/.test(e));
+        if (locked) return reject(new Error(locked));
         for (const [k, v] of Object.entries(steps)) if (v.status !== 'ok') this.notes.push(`Engine step "${k}" did not complete: ${v.error || v.status}. Its checks are not run, not passed.`);
         const refused = new Set((readJson(path.join(runDir, 'report.json'), {}).not_tested || []).map((n) => n.test));
         if (refused.size) this.notes.push(`Shopify refused some requests, so these were not fully tested: ${[...refused].slice(0, 8).join('; ')}${refused.size > 8 ? `; and ${refused.size - 8} more` : ''}. Not run is not passed.`);
@@ -1113,9 +1199,14 @@ export class Session extends EventEmitter {
 
   skipFixes(user) {
     if (this.status !== 'awaiting_approval') throw new Error('Not waiting for your review');
-    for (const k of ['approval', 'fix', 'retest', 'final']) this.setPhase(k, { status: 'skipped', progress: 100, detail: k === 'approval' ? `Finished without fixing${user ? ` (${user})` : ''}` : '' });
+    this.finishWithoutFixes(`Finished without fixing${user ? ` (${user})` : ''}`);
+  }
+
+  /** The bug report is the end of this run: the person chose so, or there is nothing to choose. */
+  finishWithoutFixes(why) {
+    for (const k of ['approval', 'fix', 'retest', 'final']) this.setPhase(k, { status: 'skipped', progress: 100, detail: k === 'approval' ? why : '' });
     this.setStatus('done');
-    this.say('Finished without fixes. The bug report is the result of this run.');
+    this.say(`${why}. The bug report is the result of this run.`);
     this.recordHistory();
     this.stopDev().catch(() => {});
   }
@@ -1310,6 +1401,7 @@ export class Session extends EventEmitter {
         startedAt: this.startedAt,
         endedAt: new Date().toISOString(),
         counts: this.report1?.counts || null,
+        gaps: this.uncheckedSteps().length + (this.report1?.not_tested || []).length, // checks that did not run
         fixed: this.fixes.filter((f) => f.outcome === 'fixed').length,
         applied: this.fixes.filter((f) => f.status === 'applied').length,
         branch: this.branchName || null,

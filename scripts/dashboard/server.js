@@ -143,11 +143,18 @@ async function handle(req, res) {
       const mark = (h) => ({ ...h, resumable: canGo(h) });
       return send(res, 200, { projects: recentProjects().map(mark), history: readHistory().slice(0, 30).map(mark) });
     }
+    const font = /^\/fonts\/([a-z0-9-]+\.woff2)$/.exec(url.pathname)?.[1];
+    if (font) {
+      const abs = path.join(PUBLIC, 'fonts', font);
+      if (!fs.existsSync(abs)) return send(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'Content-Type': 'font/woff2', ...SECURITY_HEADERS, 'Cache-Control': 'max-age=604800' });
+      return pipeline(fs.createReadStream(abs), res, () => {});
+    }
     if (url.pathname.startsWith('/files/')) {
       const abs = path.resolve(ROOT, decodeURIComponent(url.pathname.slice('/files/'.length)));
       if (!SERVE_ROOTS.some((r) => abs.startsWith(r)) || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) return send(res, 404, { error: 'not found' });
       const type = TYPES[path.extname(abs).toLowerCase()] || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': type, ...SECURITY_HEADERS, ...(type === TYPES['.html'] || type === TYPES['.svg'] ? { 'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'" } : {}), ...(url.searchParams.has('download') ? { 'Content-Disposition': `attachment; filename="${path.basename(abs)}"` } : {}) });
+      res.writeHead(200, { 'Content-Type': type, ...SECURITY_HEADERS, ...(type === TYPES['.html'] || type === TYPES['.svg'] ? { 'Content-Security-Policy': "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'" } : {}), ...(url.searchParams.has('download') ? { 'Content-Disposition': `attachment; filename="${path.basename(abs)}"` } : {}) });
       // pipeline() handles a read error (file removed meanwhile) instead of crashing the server.
       return pipeline(fs.createReadStream(abs), res, () => {});
     }
@@ -211,6 +218,12 @@ async function handle(req, res) {
     return send(res, 200, { ok: true, id: session.id });
   }
   if (!session) return send(res, 409, { error: 'No QA run' });
+  if (url.pathname === '/api/store-password') {
+    const s = session;
+    await s.givePassword(body.password, () => session === s && !starting);
+    audit(who, 'store-password', `${s.id} ${s.domain}`); // that it was given, never the value
+    return send(res, 200, { ok: true });
+  }
   if (url.pathname === '/api/design-mapping') {
     session.confirmMapping(Array.isArray(body.mappings) ? body.mappings : []);
     audit(who, 'design-mapping', session.id);
@@ -287,6 +300,8 @@ function restoreLast() {
   const recent = Date.now() - Date.parse(s.savedAt || 0) < RESTORE_WITHIN;
   if (!recent && s.status !== 'interrupted') return;
   adopt(s);
+  // Saved by an older version, which waited for a choice even when there was nothing to choose.
+  if (s.status === 'awaiting_approval' && !s.items.length) s.finishWithoutFixes('Nothing to fix');
   if (s.status === 'interrupted') {
     if (s.autoResumeOk() && s.canResume()) {
       console.log(`Continuing the interrupted run ${s.id} from "${s.resumePoint().label}".`);

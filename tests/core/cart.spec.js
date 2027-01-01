@@ -86,7 +86,7 @@ test('cart page: quantity, totals, remove, empty state', { tag: ['@functional', 
     else {
       // The theme may still be reloading itself after the remove: let it settle, retry once.
       await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-      await page.reload().catch(() => page.goto(qa.url('/cart')));
+      await gotoStore(page, qa.url('/cart'));
       // Themes write these links as a path or a full address, and may render them late.
       const back = page.locator('main a[href*="/collections"], main a[href="/"], main a[href$=".myshopify.com/"]').first();
       if (!(await back.waitFor({ state: 'attached', timeout: 4000 }).then(() => true, () => false))) qa.record({ check: 'K-empty-state', area: 'ux', severity: 'low', category: 'bug', title: 'Empty cart has no continue-shopping link', page: '/cart', screenshot: await snap(page, qa, 'cart-empty') });

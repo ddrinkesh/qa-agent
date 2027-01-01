@@ -60,6 +60,13 @@ export function parsePlaywright(report) {
   return { tests, totals: { total: tests.length, passed: count('expected'), failed: count('unexpected'), flaky: count('flaky'), skipped: count('skipped') } };
 }
 
+/** Why Playwright ran no test at all (login or setup failed), or null when tests ran. */
+export function noTestsReason(report) {
+  if (parsePlaywright(report).totals.total) return null;
+  const message = String(report?.errors?.[0]?.message || '').replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0].replace(/^Error: /, '');
+  return redact(message) || 'No browser test ran';
+}
+
 const AREA_BY_TAG = { '@a11y': 'a11y', '@seo': 'seo', '@design': 'design', '@ux': 'ux', '@security': 'security', '@speed': 'speed' };
 
 export function buildReport(runDir) {
@@ -142,7 +149,7 @@ export function buildReport(runDir) {
   // a check that did not run must not look like a clean 100.
   const stepFailed = (name) => !!meta.steps?.[name] && meta.steps[name].status !== 'ok';
   const missing = (file) => !fs.existsSync(path.join(raw, file));
-  const browserIncomplete = stepFailed('playwright') || missing('playwright.json');
+  const browserIncomplete = stepFailed('playwright') || missing('playwright.json') || !pw.totals.total;
   const incomplete = {
     functional: browserIncomplete || pathRefused,
     design: browserIncomplete,

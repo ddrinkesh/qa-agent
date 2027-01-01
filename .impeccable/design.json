@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T12:00:00Z",
+  "title": "Design System: Narad",
+  "extensions": {
+    "colorMeta": {
+      "drawing-blue": {
+        "role": "primary",
+        "displayName": "Drawing blue",
+        "canonical": "#23459F"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ECEFEC"
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-bar",
+        "value": "0 16px 30px -14px rgba(16, 36, 92, .75)",
+        "purpose": "The bar at the bottom of the review screen only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "out",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Words and sheets that come in."
+      },
+      {
+        "name": "follow",
+        "value": "eyes 13/s, head 4.2/s (exponential)",
+        "purpose": "Narad's eyes reach the pointer first, the head follows."
+      },
+      {
+        "name": "fit",
+        "value": "parts 6/s out, 8/s in, 35ms apart",
+        "purpose": "Parts of the drawing come apart and fit together."
+      },
+      {
+        "name": "number-flight",
+        "value": "340ms cubic-bezier(.45, .05, .2, 1)",
+        "purpose": "Home screen: the chosen number goes from the drawing to its panel."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "drawing-beside-words",
+        "value": "1120px"
+      },
+      {
+        "name": "small-bar",
+        "value": "900px"
+      },
+      {
+        "name": "one-column",
+        "value": "640px"
+      }
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "05b80d872e07f188c0f05b6cf3e490f3c2a22ef9fe87be1d03e150451ba8421b"
+  }
+}

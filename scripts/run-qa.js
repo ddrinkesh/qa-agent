@@ -20,7 +20,7 @@ import { themeCheck } from './theme-check.js';
 import { scanTheme } from './security-scan.js';
 import { reviewTheme } from './code-review.js';
 import { runSpeed } from './lighthouse.js';
-import { buildReport } from './build-report.js';
+import { buildReport, noTestsReason } from './build-report.js';
 import { login } from './lib/storefront-auth.js';
 import { discoveryGet } from './lib/store-fetch.js';
 import { discover } from './discover.js';
@@ -166,6 +166,9 @@ function runPlaywright() {
       log.end();
       const report = path.join(dir, 'raw', 'playwright.json');
       if (!fs.existsSync(report)) return reject(new Error(`Playwright produced no report (exit ${code}). Last output: ${tail.split('\n').slice(-6).join(' | ')}`));
+      // Login or setup failed: Playwright still writes a report, with 0 tests. That is a failed step, not a clean store.
+      const nothingRan = noTestsReason(JSON.parse(fs.readFileSync(report, 'utf8')));
+      if (nothingRan) return reject(new Error(nothingRan));
       const summary = tail.match(/(\d+ (passed|failed|flaky|skipped)[^\n]*)/g)?.slice(-4).join(', ');
       console.log(`  playwright: ${summary || `exit ${code}`}`);
       resolve({ exit: code });
@@ -210,7 +213,11 @@ await Promise.all(parallel);
 
 if (scopes.includes('speed')) {
   // Speed-only runs: no Playwright global setup ran, so log in and discover here.
-  if (!fs.existsSync(path.join(dir, 'urls.json'))) {
+  const urlsFile = path.join(dir, 'urls.json');
+  if (fs.existsSync(urlsFile)) {
+    // Found by the browser tests: an error from an earlier, interrupted attempt no longer counts.
+    if (meta.steps.discover?.status === 'error') delete meta.steps.discover;
+  } else {
     await step('discover', async () => {
       const s = await login(cfg, { runDir: dir });
       try {
@@ -221,6 +228,8 @@ if (scopes.includes('speed')) {
     });
   }
   await step('speed', async () => {
+    // Without a login Lighthouse would measure the password page and report a good score for it.
+    if (!fs.existsSync(urlsFile)) throw new Error(`Not measured: ${meta.steps.discover?.error || 'no pages to test were found'}`);
     const r = await runSpeed(cfg, { runDir: dir, compareLive: liveAudit ? false : undefined, devices: meta.devices.includes('desktop') ? ['mobile', 'desktop'] : ['mobile'] });
     return { rows: r.rows.length };
   });

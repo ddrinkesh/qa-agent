@@ -2,7 +2,7 @@
 // Nothing here writes to Shopify. The only write is a NEW stores/<slug>.yml when none exists.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, storePath } from './config.js';
+import { ROOT, storePath, passwordEnvName } from './config.js';
 
 const HANDLE = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -100,7 +100,7 @@ export function ensureStoreConfig(slug, { domain, themeType, repoUrl }) {
     `domain: ${domain}`,
     `theme_type: ${themeType}`,
     '# preview_theme_id is set per session: the Shopify CLI development theme',
-    `password_env: ${envBase}_STOREFRONT_PASSWORD   # only if the storefront is password protected`,
+    `password_env: ${passwordEnvName(slug)}   # only if the storefront is password protected`,
     `token_env: ${envBase}_THEME_TOKEN              # optional Theme Access token; else the shopify CLI login is used`,
     'apps: []',
     'checkout_mode: reach_only',

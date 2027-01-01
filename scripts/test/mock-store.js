@@ -4,6 +4,8 @@
 //   - home hero image is lazy-loaded            → H-hero-lazy
 //   - home has an <img> without alt              → axe image-alt
 //   - search page reflects q without escaping   → B6-search-xss (Critical)
+//   - whole store: cards that all open /collections/all, counts that differ, an old-domain link, a title with
+//     another product's number, a shown total above the cart's, a part number that is not first in search → W-*
 //   - about page: text on text, stretched image, button under a layer, cut-off button text
 //                                                → L-text-overlap, L-image-stretched, L-covered-control, L-text-clipped
 // MOCK_THEME=custom: a store WITHOUT defects, built like custom client themes: <site-header>, a menu
@@ -24,11 +26,11 @@ const writeHits = {}; // app form posts that reached the "store", by ?from= (mus
 const PRODUCT = {
   id: 1, title: 'Test Tee', handle: 'test-tee', available: true,
   variants: [
-    { id: 101, title: 'S', price: 2000, available: true, inventory_management: null },
-    { id: 102, title: 'M', price: 2500, available: true, inventory_management: null },
+    { id: 101, title: 'S', sku: 'TEE-200', price: 2000, available: true, inventory_management: null },
+    { id: 102, title: 'M', sku: 'TEE-201', price: 2500, available: true, inventory_management: null },
   ],
 };
-const SIMPLE = { id: 2, title: 'Simple Mug', handle: 'simple-mug', available: true, variants: [{ id: 201, title: 'Default', price: 1500, available: true, inventory_management: null }] };
+const SIMPLE = { id: 2, title: 'Simple Mug', handle: 'simple-mug', available: true, variants: [{ id: 201, title: 'Default', sku: 'MUG-100', price: 1500, available: true, inventory_management: null }] };
 const STRETCH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGN4pmKdF/YDAAn5AwKrClHQAAAAAElFTkSuQmCC';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -141,6 +143,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       let form = '';
       for await (const c of req) form += c;
+      if (new URLSearchParams(form).get('password') === 'too-many') {
+        res.writeHead(429, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end('<!doctype html><title>Too many tries</title>');
+      }
       res.writeHead(302, { Location: '/', ...(new URLSearchParams(form).get('password') === 'mock-pass' ? { 'Set-Cookie': 'pw=ok; Path=/' } : {}) });
       return res.end();
     }
@@ -192,12 +198,20 @@ const server = http.createServer(async (req, res) => {
   if (p === '/sitemap.xml') return html(200, `<sitemapindex><sitemap><loc>http://localhost:${PORT}/sitemap_products_1.xml</loc></sitemap><sitemap><loc>http://localhost:${PORT}/sitemap_collections_1.xml</loc></sitemap><sitemap><loc>http://localhost:${PORT}/sitemap_pages_1.xml</loc></sitemap></sitemapindex>`);
   if (p === '/sitemap_products_1.xml') return html(200, `<urlset><url><loc>http://localhost:${PORT}/products/test-tee</loc></url><url><loc>http://localhost:${PORT}/products/simple-mug</loc></url></urlset>`);
   if (p === '/sitemap_collections_1.xml') return html(200, `<urlset><url><loc>http://localhost:${PORT}/collections/tees</loc></url></urlset>`);
-  if (p === '/sitemap_pages_1.xml') return html(200, `<urlset><url><loc>http://localhost:${PORT}/pages/about</loc></url></urlset>`);
+  if (p === '/sitemap_pages_1.xml') return html(200, `<urlset><url><loc>http://localhost:${PORT}/pages/about</loc></url><url><loc>http://localhost:${PORT}/pages/machines</loc></url></urlset>`);
   if (p === '/robots.txt') return html(200, 'User-agent: *');
   if (p === '/products/test-tee.js') return json(PRODUCT);
   if (p === '/products/simple-mug.js') return json(SIMPLE);
-  if (p === '/products/test-tee') return html(200, layout('Test Tee', productPage(PRODUCT), items));
-  if (p === '/products/simple-mug') return html(200, layout('Simple Mug', productPage(SIMPLE), items));
+  if (p === '/products.json' || p === '/collections.json') {
+    const first = (url.searchParams.get('page') || '1') === '1';
+    const product = (pr, body_html) => ({ ...pr, body_html, variants: pr.variants.map((v) => ({ ...v, price: (v.price / 100).toFixed(2) })) });
+    // DELIBERATE BUG: a description links to the old website
+    if (p === '/products.json') return json({ products: first ? [product(PRODUCT, CUSTOM ? '<p>A good tee.</p>' : '<a href="https://qa-selftest-mock.com/old-tee.html">Old page</a>'), product(SIMPLE, '<p>Goes well with TEE-200.</p>')] : [] });
+    return json({ collections: first ? [{ handle: 'tees', title: 'Tees', description: '' }, { handle: 'mugs', title: 'Mugs', description: '' }] : [] });
+  }
+  // DELIBERATE BUGS: the mug has the title and number of the tee, and shows a total the cart does not charge
+  if (p === '/products/test-tee') return html(200, layout(CUSTOM ? 'Test Tee' : 'Test Tee TEE-200', productPage(PRODUCT), items));
+  if (p === '/products/simple-mug') return html(200, layout(CUSTOM ? 'Simple Mug' : 'Test Tee TEE-200', productPage(SIMPLE) + (CUSTOM ? '<dl><dt>Total</dt><dd>$15.00</dd></dl>' : '<dl><dt>Deposit</dt><dd>$5.00</dd><dt>Total</dt><dd>$20.00</dd></dl>'), items));
   if (p === '/cart.js') return json(cartJson(items));
   if (p === '/cart/clear.js') {
     items.length = 0;
@@ -234,14 +248,21 @@ document.querySelectorAll('cart-remove-button a').forEach(a=>a.addEventListener(
   if (p === '/search/suggest.json') return json({ resources: { results: { products: [{ title: 'Test Tee' }] } } });
   if (p === '/search') {
     const q = url.searchParams.get('q') || '';
-    if (CUSTOM) return html(200, layout('Search', `<h1>Search: ${esc(q)}</h1><form action="/search"><input name="q" aria-label="Search the store"></form>${/tee|test/i.test(q) ? '<a href="/products/test-tee">Test Tee</a>' : '<p>No results found. Try another search.</p>'}`, items));
-    const hits = /tee|test/i.test(q) ? '<a href="/products/test-tee">Test Tee</a>' : '<p>No results found. Try another search.</p>';
+    if (CUSTOM) return html(200, layout('Search', `<h1>Search: ${esc(q)}</h1><form action="/search"><input name="q" aria-label="Search the store"></form>${/tee|test/i.test(q) ? '<a href="/products/test-tee">Test Tee</a>' : /mug/i.test(q) ? '<a href="/products/simple-mug">Simple Mug</a>' : '<p>No results found. Try another search.</p>'}`, items));
+    // DELIBERATE BUG: the exact part number MUG-100 comes second
+    const hits = /mug-100/i.test(q) ? '<a href="/products/test-tee">Test Tee</a> <a href="/products/simple-mug">Simple Mug</a>' : /tee|test/i.test(q) ? '<a href="/products/test-tee">Test Tee</a>' : '<p>No results found. Try another search.</p>';
     // DELIBERATE BUG: q reflected without escaping
     return html(200, layout('Search', `<h1>Search: ${q}</h1><form action="/search"><input name="q" aria-label="Search"></form>${hits}`, items));
   }
   if (p.startsWith('/collections')) {
     const card = (pr) => `<li class="grid__item"><div class="card-wrapper product-card-wrapper"><a href="/products/${pr.handle}">${pr.title}</a><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="${pr.title}" width="100" height="100"><span class="price">$${(pr.variants[0].price / 100).toFixed(2)}</span></div></li>`;
     return html(200, layout('Collection', `<h1>Tees</h1><select name="sort_by" aria-label="Sort" onchange="location.search='?sort_by='+this.value"><option value="manual">Featured</option><option value="price-ascending">Price</option></select><ul>${card(PRODUCT)}${card(SIMPLE)}</ul>`, items));
+  }
+  if (p === '/pages/machines') {
+    const cards = (list) => list.map(([name, href, n]) => `<p><a href="${href}"><b>${name}</b> <span>${n} products</span></a></p>`).join('');
+    if (CUSTOM) return html(200, layout('Machines', `<h1>By type</h1><p>2 categories, 2 products.</p>${cards([['Tees', '/collections/tees', 1], ['Mugs', '/collections/mugs', 1]])}<a href="/collections/all">Shop all</a>`, items));
+    // DELIBERATE BUGS: every card opens all products, and the typed numbers are wrong
+    return html(200, layout('Machines', `<h1>By type</h1><p>61 categories.</p>${cards([['Tees', '/collections/all', 9], ['Mugs', '/collections/all', 4], ['CNC88', '/collections/all', 3]])}`, items));
   }
   // Like a store whose public domain is not in the config: this page renders on another host.
   if (p === '/pages/about' && req.headers.host !== `127.0.0.1:${PORT}`) {
@@ -259,7 +280,7 @@ document.querySelectorAll('cart-remove-button a').forEach(a=>a.addEventListener(
   }
   if (p === '/' || p === '') {
     // DELIBERATE BUGS: lazy hero, missing alt
-    return html(200, layout('Home', `<h1>Welcome</h1><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='400'/%3E" width="800" height="400" loading="lazy" alt="Hero"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"><a href="/products/test-tee">Shop the tee</a>`, items));
+    return html(200, layout('Home', `<h1>Welcome</h1><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='400'/%3E" width="800" height="400" loading="lazy" alt="Hero"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"><a href="/products/test-tee">Shop the tee</a> <a href="/collections/tees"><b>Tees</b> <span>1 products</span></a> <a href="/pages/machines">All 60 categories</a>`, items));
   }
   if (p === '/account/login') return html(200, layout('Login', '<h1>Login</h1>', items));
   return html(404, layout('Not found', '<h1>Page not found</h1><a href="/">Home</a><form action="/search"><input name="q" aria-label="Search"></form>', items));

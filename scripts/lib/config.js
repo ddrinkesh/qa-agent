@@ -6,7 +6,8 @@ import dotenv from 'dotenv';
 import { registerSecret, SECRET_PATTERNS } from './redact.js';
 
 export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
-dotenv.config({ path: path.join(ROOT, '.env'), quiet: true });
+export const ENV_FILE = path.join(ROOT, '.env'); // this PC's secrets, gitignored
+dotenv.config({ path: ENV_FILE, quiet: true });
 
 export const THEME_TYPES = ['dawn', 'horizon', 'custom'];
 export const CHECKOUT_MODES = ['reach_only', 'full_bogus'];
@@ -34,6 +35,8 @@ export const DEFAULTS = {
   visual: { max_diff_pixel_ratio: 0.02, mask: [] },
   speed: { runs: 3, compare_live: true, templates: ['home', 'collection', 'product', 'cart', 'search', 'blog_article'] },
   search_terms: { hit: '', miss: 'zzqqxx-no-results' },
+  store_wide: { pages: 40, product_pages: 1000 },
+  old_domains: [],
 };
 
 export function storePath(name) {
@@ -42,6 +45,9 @@ export function storePath(name) {
   }
   return path.join(ROOT, 'stores', `${name}.yml`);
 }
+
+/** Env var that holds a store's password when its config names none. */
+export const passwordEnvName = (slug) => `${/^[0-9]/.test(slug) ? 'STORE_' : ''}${slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_STOREFRONT_PASSWORD`;
 
 export function listStores() {
   return fs
@@ -109,6 +115,10 @@ export function validate(cfg, scopes = SCOPES) {
     if (re.test(raw)) errors.push(`config contains a secret value (${id}). Move it to .env and reference the env var name.`);
   }
 
+  const bareHost = (d) => typeof d === 'string' && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d);
+  if (cfg.old_domains && !(Array.isArray(cfg.old_domains) && cfg.old_domains.every(bareHost))) errors.push('old_domains must be a list of bare host names, e.g. [client.com]');
+  for (const [k, v] of Object.entries(cfg.store_wide || {})) if (!Number.isInteger(v) || v < 0) errors.push(`store_wide.${k} must be a whole number`);
+
   if (cfg.pages && typeof cfg.pages !== 'object') errors.push('pages must be a map of template -> path');
   for (const [k, v] of Object.entries(cfg.pages || {})) {
     if (typeof v !== 'string' || !v.startsWith('/')) errors.push(`pages.${k} must be a path starting with "/"`);
@@ -141,6 +151,7 @@ export function loadStore(name, { scopes = SCOPES, themeId = process.env.QA_THEM
   const parsed = yaml.load(fs.readFileSync(file, 'utf8'), { schema: yaml.JSON_SCHEMA });
   const cfg = deepMerge(DEFAULTS, parsed || {});
   cfg.slug = name;
+  cfg.password_env ??= passwordEnvName(name);
   // Dashboard sessions (scripts/dashboard): the theme under test is the Shopify CLI development
   // theme served from a fresh clone. These overrides apply to this process and its children only;
   // the store file on disk is never rewritten. Values pass the same validation below.

@@ -54,7 +54,8 @@ try {
   const r = buildReport(dir);
   const checks = new Set(r.issues.map((i) => i.check));
 
-  const mustFind = ['B6-search-xss', 'H-hero-lazy', 'axe-image-alt', 'G-horizontal-scroll', 'L-text-overlap', 'L-image-stretched', 'L-covered-control', 'L-text-clipped'];
+  const mustFind = ['B6-search-xss', 'H-hero-lazy', 'axe-image-alt', 'G-horizontal-scroll', 'L-text-overlap', 'L-image-stretched', 'L-covered-control', 'L-text-clipped',
+    'W-link-target', 'W-count-name', 'W-count-total', 'W-old-domain', 'W-sku-search', 'W-title-wrong', 'W-title-duplicate', 'W-cart-total'];
   const mustNotFind = ['K-qty-change', 'K-item-missing', 'K-checkout-reach', 'P-atc', 'P-atc-missing', 'P-atc-wrong-item', 'P-variant-url', 'K-remove', 'G-http-status', 'G-js-exception',
     // The shopper walk must get through the mock store without a false failure.
     'J-home', 'J-menu-nav', 'J-card-open', 'J-variant', 'J-add-to-cart', 'J-cart-open', 'J-cart-qty', 'J-checkout', 'J-covered', 'J-search-open', 'J-search-submit', 'J-search-result'];

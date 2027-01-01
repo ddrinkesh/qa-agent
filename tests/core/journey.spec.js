@@ -472,7 +472,8 @@ test('shopper walk: browse, add to cart, reach checkout', { tag: ['@functional',
   // 8. Checkout, then STOP
   if (qa.cfg.checkout_mode !== 'none') {
     await w.step(w.touch ? 'Tap Check out' : 'Click Check out', async (ctx) => {
-      const btn = await firstVisible(page, qa.sel('cart_checkout'), { timeout: 5000 });
+      // Polled: the cart may still be reloading after the quantity change.
+      const btn = await pollUntil(() => firstVisible(page, qa.sel('cart_checkout'), { timeout: 1000 }), { timeout: 8000 });
       if (!btn) {
         ctx.reason = 'No Check out button';
         ctx.notFound = 'the Check out button';

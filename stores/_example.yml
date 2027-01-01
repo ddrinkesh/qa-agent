@@ -18,6 +18,10 @@ pages:                                # optional: fixed URLs; anything missing i
   blog_article: /blogs/news/sample
 fallback_products: [test-product-a, test-product-b]
 search_terms: { hit: shirt, miss: zzqqxx-no-results }
+old_domains: [old-client-site.com]    # optional: links to these domains are reported (<brand>.com is found by itself)
+store_wide:                           # checks over the whole store
+  pages: 40                           # content pages read for link targets and counts
+  product_pages: 1000                 # product pages read for titles and shown totals
 apps: [judge-me, klaviyo]             # installed apps; theme files of unlisted apps are reported as leftovers
 markets: [en-US, fr-FR]
 consent_required: true                # EU/UK traffic: tracking must wait for consent

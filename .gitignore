@@ -13,3 +13,8 @@ playwright-report/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Design working files: screen captures, mock-ups and decision pages
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/

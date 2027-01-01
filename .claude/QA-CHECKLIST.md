@@ -125,3 +125,12 @@ Run on every device in the functional and UX scopes (`tests/core/journey.spec.js
 - [ ] A control hidden under another element is reported (`J-covered`, `L-covered-control`)
 - [ ] Layout sweep after every step and on every template (`tests/support/layout-sweep.js`): sideways scroll with the element that causes it, text on text, cut-off text, content cut at the screen edge, broken or stretched images, sticky bars covering more than 35% of a phone screen
 - [ ] Bug screenshots are marked (`tests/support/mark.js`): red box and label on the broken part, plus a close-up, in one image
+
+## 19. Whole store (automated)
+Runs once, on the largest selected device (`tests/core/store-wide.spec.js`, logic in `scripts/lib/catalog.js`). It reads the product and collection lists, up to 40 content pages and up to 1000 product pages. It stops at the first refused request and lists the rest as not checked. Limits: `store_wide` in the store config.
+- [ ] Links with different names do not all open `/collections/all` (`W-link-target`)
+- [ ] The same name shows the same product count everywhere, and store totals match (`W-count-name`, `W-count-total`)
+- [ ] No links to the old domain or to another `.myshopify.com` store (`W-old-domain`; extra domains: `old_domains` in the store config)
+- [ ] An exact part number (SKU) is the first search result (`W-sku-search`, 8 samples)
+- [ ] No product title shows another product's number, and no two products share a title (`W-title-wrong`, `W-title-duplicate`)
+- [ ] The total on the product page is what the cart charges (`W-cart-total`; not in live audits)

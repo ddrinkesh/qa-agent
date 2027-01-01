@@ -15,6 +15,7 @@ import { scanTheme } from '../security-scan.js';
 import { reviewTheme } from '../code-review.js';
 import { finding, mergeFindings, areaScore } from '../lib/findings.js';
 import { parseArgs } from '../lib/args.js';
+import { renderHtml } from '../pdf-report.js';
 
 // Fake secrets built at runtime so this file never trips the repo secret scan.
 const FAKE_SHOPIFY = 'shp' + 'at_' + 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6';
@@ -351,6 +352,20 @@ async function reportFor({ findings = [], results = [], scopes, title = 'walk', 
   return buildReport(dir);
 }
 
+test('no browser test ran: a failed step with the reason, never a clean 100', async () => {
+  const { buildReport, noTestsReason } = await import('../build-report.js');
+  const locked = { suites: [], errors: [{ message: 'Error: Storefront is password protected but X_PASSWORD is not set in .env\n\n   at login' }], stats: {} };
+  assert.equal(noTestsReason(locked), 'Storefront is password protected but X_PASSWORD is not set in .env');
+  assert.equal(noTestsReason({ suites: [] }), 'No browser test ran');
+  assert.equal(noTestsReason({ suites: [{ title: 'a.spec.js', specs: [{ title: 't', tests: [{ status: 'expected', results: [{ status: 'passed' }] }] }] }] }), null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-run-'));
+  fs.mkdirSync(path.join(dir, 'raw', 'findings'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({ store: 'x', scopes: ['functional', 'design', 'ux'], steps: { playwright: { status: 'ok', exit: 1 } } }));
+  fs.writeFileSync(path.join(dir, 'raw', 'playwright.json'), JSON.stringify(locked));
+  const { scores } = buildReport(dir);
+  assert.deepEqual([scores.functional, scores.design, scores.ux], [null, null, null]);
+});
+
 test('repeat check: seen on both tries = confirmed, seen on one = flaky and not serious', async () => {
   const { REPEAT_MARK } = await import('../lib/findings.js');
   const asked = { status: 'failed', retry: 0, error: { message: `${REPEAT_MARK} 1 finding` } };
@@ -495,4 +510,67 @@ test('plain words exist for every check a shopper would notice', async () => {
   const ids = [...new Set([...src.matchAll(/check: '([A-Z]\d*-[\w-]+)'/g)].map((x) => x[1]))].filter((c) => /^[AGJLKPCSHUX]-/.test(c));
   assert.ok(ids.length > 40);
   assert.deepEqual(ids.filter((check) => plain({ check, title: 'RAW ENGINE TITLE', severity: 'high' }).title.includes('RAW ENGINE')), []);
+});
+
+// ---- store-wide checks (scripts/lib/catalog.js) ----
+test('store-wide: links that name one thing but open all products', async () => {
+  const { linksOf, wrongTargets } = await import('../lib/catalog.js');
+  const cols = [{ handle: 'vmc-15', title: 'VMC 15' }, { handle: 'all', title: 'Products' }];
+  const html = `<a class="c" href="
+    /collections/all"><b>VMC 15</b><span>30 parts</span></a><select><option value="">Any</option><option value="/en-ca/collections/all?sort_by=manual">CNC88</option></select>
+    <a href="/collections/all">Shop all</a><a href="/collections/all?filter.p.m.custom.control=MP">MP</a><a href="/collections/vmc-15">VMC 15</a><script>"<a href='/collections/all'>X</a>"</script>`;
+  assert.deepEqual(wrongTargets(linksOf(html), cols), { named: ['VMC 15'], labels: ['VMC 15', 'CNC88'] });
+  assert.deepEqual(wrongTargets(linksOf('<a href="/collections/all">Continue shopping</a><a href="/collections/all">Products</a>'), cols), { named: [], labels: [] });
+});
+
+test('store-wide: counts that contradict each other, without false alarms', async () => {
+  const { linksOf, namedCounts, countMismatches, totalClaims, totalMismatches } = await import('../lib/catalog.js');
+  const at = (page, html) => namedCounts(linksOf(html)).map((c) => ({ ...c, page }));
+  const list = [...at('/', '<a href="/collections/a">A<span>1,278 parts</span></a><a href="/collections/b">B<span>5 parts</span></a>'), ...at('/pages/x', '<a href="/collections/all"><b>a</b><i>59 parts listed</i></a><a href="/collections/b">B<span>5 parts</span></a>')];
+  assert.deepEqual(countMismatches(list), [{ label: 'A', seen: [{ count: 1278, page: '/' }, { count: 59, page: '/pages/x' }] }]);
+  const claims = (html) => totalClaims(html).map((c) => ({ ...c, page: '/' }));
+  const bad = totalMismatches(claims('<p>61 categories, 842 parts.</p><a href="/pages/all">All 60 categories</a>'), 840);
+  assert.deepEqual(bad.map((c) => `${c.count} ${c.unit}`), ['842 parts', '61 categories', '60 categories']);
+  // Right numbers, rounded claims, small sets, one collection's own count: all fine.
+  assert.deepEqual(totalMismatches(claims('<p>840 parts in 61 categories. Over 800 products. 850+ parts. Kit of 3 parts.</p><a href="/collections/big">Big <b>800 parts</b></a>'), 840), []);
+});
+
+test('store-wide: old-domain links', async () => {
+  const { oldLinks } = await import('../lib/catalog.js');
+  const opts = { storeHosts: new Set(['brand-x1.myshopify.com']), domain: 'brand-x1.myshopify.com', oldDomains: ['legacy.example'] };
+  const html = ['https://www.brand.com/a.html', 'https://legacy.example/b', 'https://other-store.myshopify.com/c', 'https://help.brand.com/d', 'https://facebook.com/brand', 'https://brand-x1.myshopify.com/e', '/f'].map((h) => `<a href="${h}">x</a>`).join('');
+  assert.deepEqual(oldLinks(html, opts), ['https://www.brand.com/a.html', 'https://legacy.example/b', 'https://other-store.myshopify.com/c']);
+  assert.deepEqual(oldLinks(html, { ...opts, storeHosts: new Set(['brand-x1.myshopify.com', 'www.brand.com', 'legacy.example', 'other-store.myshopify.com']) }), [], 'the domain the store runs on is not old');
+});
+
+test('store-wide: titles with another product number, and duplicates', async () => {
+  const { titleProblems, searchSamples } = await import('../lib/catalog.js');
+  const p = (handle, sku, title = handle, body_html = '') => ({ handle, title, body_html, variants: [{ sku }] });
+  const products = [p('a', 'BRG-0035'), p('b', 'BRG-0037'), p('kit', 'KIT-1000', 'Upgrade kit for BRG-0037'), p('plain', 'RED'), p('c', 'PCB-0030')];
+  const r = titleProblems([{ handle: 'a', title: 'Bearing, BRG-0037 | X' }, { handle: 'b', title: 'Bearing, BRG-0037 | X' }, { handle: 'kit', title: 'Upgrade kit for BRG-0037' }, { handle: 'plain', title: 'Red' }], products);
+  assert.deepEqual(r.wrong.map((w) => [w.handle, w.own, w.shows]), [['a', 'BRG-0035', 'BRG-0037']]);
+  assert.deepEqual(r.duplicates.map((d) => d.handles), [['a', 'b']]);
+  assert.deepEqual(searchSamples(products, 2).map((s) => s.sku)[0], 'BRG-0037', 'numbers other products mention come first');
+});
+
+test('store-wide: money and the shown total', async () => {
+  const { cents, shownTotal, totalAbovePrice } = await import('../lib/catalog.js');
+  for (const [t, c] of [['$1,162.00', 116200], ['1.162,00 €', 116200], ['¥1,200', 120000], ['$5', 500], ['112.00', 11200], ['free', null]]) assert.equal(cents(t), c, t);
+  const page = (s) => `<header>Total $1.00</header><main>${s}</main>`;
+  const product = { variants: [{ price: '112.00' }] };
+  const total = shownTotal(page('<dl><dt>Core</dt><dd>$50.00</dd><dt>Total</dt><dd>$162.00</dd></dl>'));
+  assert.equal(total, 16200);
+  assert.equal(totalAbovePrice(total, product), true);
+  assert.equal(totalAbovePrice(shownTotal(page('<p>Total: $112.00</p>')), product), false);
+  assert.equal(shownTotal(page('<p>Total</p><p>12 reviews</p><p>Total weight 5 kg</p>')), null);
+  assert.equal(totalAbovePrice(null, product), false);
+});
+
+test('PDF report: store text stays text, one mark for each finding, not checked is said', () => {
+  const html = renderHtml({ title: 'Report <b>x</b>', store: 's', domain: 'd', themeId: '1', date: '2027-01-01', scores: { functional: 72, speed: null }, scoresBefore: { functional: 60 }, counts: { critical: 0, high: 2, medium: 1, low: 0, check: 1 }, issues: [{ id: 'F-1', severity: 'high', category: 'bug', area: 'functional', title: '<script>alert(1)</script>' }] });
+  assert.ok(html.includes('Report &lt;b&gt;x&lt;/b&gt;') && !html.includes('<script>'));
+  assert.equal(html.match(/stroke-width="3.2"/g).length, 4);
+  assert.match(html, /<span class="muted">60<\/span> to <b class="up">72<\/b>/);
+  assert.match(html, /Speed<\/span><div class="meter"><\/div><span class="num"><span class="muted">Not checked/);
+  assert.ok(!/https?:\/\//.test(html.replace(/xmlns="[^"]*"/g, '')), 'nothing is loaded from a server');
 });

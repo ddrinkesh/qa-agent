@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { ROOT } from '../lib/config.js';
 import { buildReport } from '../build-report.js';
 
-const PORT = 5000 + Math.floor(Math.random() * 300);
+const PORT = 5100 + Math.floor(Math.random() * 300); // not 5060-5061: Chromium blocks them
 const dir = path.join(ROOT, 'results', 'selftest', `clean-${Date.now()}`);
 const scopes = ['functional', 'design', 'ux'];
 fs.mkdirSync(path.join(dir, 'raw'), { recursive: true });

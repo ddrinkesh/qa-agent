@@ -15,7 +15,9 @@ const esc = (s) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
-const SEV_COLOR = { critical: '#b42318', high: '#c4320a', medium: '#b54708', low: '#475467' };
+// Same colours as the dashboard (DESIGN.md).
+const C = { blue: '#23459F', ground: '#DEE4EE', tint: '#ECEFEC', ink: '#14244F', muted: '#465782', line: '#C6CEDD', edge: '#7080A8', ok: '#0A6449', amber: '#7C5000', amberMark: '#C88A14', red: '#B01C38', grey: '#465782' };
+const SEV_COLOR = { critical: C.red, high: C.red, medium: C.amber, low: C.grey };
 const AREAS = ['functional', 'design', 'ux', 'a11y', 'seo', 'speed', 'code', 'security'];
 const AREA_LABEL = { functional: 'Functional', design: 'Design', ux: 'UX', a11y: 'A11y', seo: 'SEO', speed: 'Speed', code: 'Code', security: 'Security' };
 
@@ -43,15 +45,34 @@ function logo() {
   }
 }
 
-const scoreColor = (v) => (v === null || v === undefined ? '#98a2b3' : v >= 90 ? '#067647' : v >= 50 ? '#b54708' : '#b42318');
+const scoreColor = (v) => (v >= 90 ? C.ok : v >= 50 ? C.amberMark : C.red);
 
-function ring(label, v, before) {
-  const val = v === null || v === undefined ? null : Number(v);
-  const pct = val === null ? 0 : Math.max(0, Math.min(100, val));
-  const c = 2 * Math.PI * 26;
-  const delta = before !== undefined && before !== null && val !== null ? val - before : null;
-  return `<div class="ring"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="#eaecf0" stroke-width="6" fill="none"/><circle cx="32" cy="32" r="26" stroke="${scoreColor(val)}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${(pct / 100) * c} ${c}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" font-size="16" font-weight="700" fill="#101828">${val === null ? 'n/a' : val}</text></svg><div class="ring-label">${esc(label)}</div>${delta !== null ? `<div class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : ''}${esc(delta)} vs ${esc(before)}</div>` : ''}</div>`;
+/** One score as a bar. With a score from before: a tick where it was, and both numbers. */
+function scoreRow(label, v, before) {
+  const num = (x) => (x === null || x === undefined ? null : Math.max(0, Math.min(100, Number(x))));
+  const [val, was] = [num(v), num(before)];
+  const moved = val !== null && was !== null && val !== was;
+  const text = val === null ? '<span class="muted">Not checked</span>' : moved ? `<span class="muted">${esc(was)}</span> to <b class="${val > was ? 'up' : 'down'}">${esc(val)}</b>` : `<b>${esc(val)}</b>`;
+  return `<div class="score"><span>${esc(label)}</span><div class="meter">${val === null ? '' : `<i style="width:${val}%;background:${scoreColor(val)}"></i>`}${moved ? `<u style="left:${was}%"></u>` : ''}</div><span class="num">${text}</span></div>`;
 }
+
+// Narad's line drawing for the cover, the same one as on the dashboard. Without the file the cover has only text.
+const NARAD_FILE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'assets', 'narad-line-drawing.svg');
+const narad = () => (fs.existsSync(NARAD_FILE) ? `<img class="narad" alt="" src="data:image/svg+xml;base64,${fs.readFileSync(NARAD_FILE).toString('base64')}">` : '');
+
+/** The scale on the cover: one line for each finding, in the colour of its severity. */
+function scale(counts) {
+  const marks = [['critical', '#FFB0A6'], ['high', '#FFB0A6'], ['medium', '#FFD58A'], ['low', '#CED9F2'], ['check', '#FFFFFF']].flatMap(([k, c]) => Array(Number(counts[k]) || 0).fill(c));
+  const shown = marks.length > 80 ? Array.from({ length: 80 }, (_, i) => marks[Math.floor((i * marks.length) / 80)]) : marks;
+  return `<svg class="scale" viewBox="0 0 400 18" aria-hidden="true">${shown.map((c, i) => `<path d="M${(1.6 + i * Math.min(9, 396 / shown.length)).toFixed(1)} 18V0" stroke="${c}" stroke-width="3.2"/>`).join('')}</svg>`;
+}
+
+// The dashboard's font, inside the file: reports are read without a network.
+const FONT_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), 'dashboard', 'public', 'fonts');
+const fonts = () => [500, 600, 700].flatMap((w) => [['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212'], ['latin-ext', 'U+0100-02BA,U+1E00-1E9F,U+20A0-20AB']].map(([set, range]) => {
+  const file = path.join(FONT_DIR, `bai-jamjuree-${w}-${set}.woff2`);
+  return fs.existsSync(file) ? `@font-face{font-family:"Bai Jamjuree";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(file).toString('base64')}) format("woff2");unicode-range:${range}}` : '';
+})).join('');
 
 function code(excerpt) {
   if (!excerpt?.lines?.length) return '';
@@ -88,11 +109,8 @@ function issueCard(f) {
     f.occurrences > 1 && ['Occurrences', esc(f.occurrences)],
   ].filter(Boolean);
   const visual = img(f.screenshotAbs) || code(f.excerpt);
-  // Class names come from fixed lists only; everything printed is escaped.
-  const sevCls = SEV_COLOR[f.severity] ? `sev-${f.severity}` : '';
-  const fixCls = ['safe', 'risky'].includes(f.fix_type) ? f.fix_type : '';
-  return `<section class="issue ${sevCls}">
-    <div class="issue-head"><span class="pill" style="background:${SEV_COLOR[f.severity] || SEV_COLOR.low}">${esc(cap(f.severity))}</span><span class="pill cat">${esc(f.category)}</span>${f.fix_type && f.fix_type !== 'none' ? `<span class="pill ${fixCls}">${esc(f.fix_type)} fix</span>` : ''}<span class="id">${esc(f.id)}</span></div>
+  return `<section class="issue">
+    <div class="issue-head"><b style="color:${SEV_COLOR[f.severity] || SEV_COLOR.low}">${esc(cap(f.severity))}</b><span>${esc(f.category)}</span>${f.fix_type && f.fix_type !== 'none' ? `<span>${esc(f.fix_type)} fix</span>` : ''}<span class="id">${esc(f.id)}</span></div>
     <h3>${esc(f.title)}</h3>
     <table class="kv">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
     ${visual ? `<div class="visual">${visual}</div>` : ''}
@@ -100,9 +118,9 @@ function issueCard(f) {
 }
 
 function fixCard(x) {
-  const status = { fixed: ['Fixed', '#067647'], still_failing: ['Still failing', '#b42318'], not_retested: ['Applied, not re-tested', '#b54708'], rejected: ['Not applied (rejected)', '#475467'], failed: ['Fix failed', '#b42318'], no_change: ['No change made', '#475467'], blocked: ['Blocked by policy', '#b42318'] }[x.outcome] || [x.outcome, '#475467'];
+  const status = { fixed: ['Fixed', C.ok], still_failing: ['Still failing', C.red], not_retested: ['Applied, not re-tested', C.amber], rejected: ['Not applied (rejected)', C.grey], failed: ['Fix failed', C.red], no_change: ['No change made', C.grey], blocked: ['Blocked by policy', C.red] }[x.outcome] || [x.outcome, C.grey];
   return `<section class="issue">
-    <div class="issue-head"><span class="pill" style="background:${status[1]}">${esc(status[0])}</span><span class="pill cat">${esc(x.kind || 'safe')}</span><span class="id">${esc(x.ids.join(', '))}</span></div>
+    <div class="issue-head"><b style="color:${status[1]}">${esc(status[0])}</b><span>${esc(x.kind || 'safe')}</span><span class="id">${esc(x.ids.join(', '))}</span></div>
     <h3>${esc(x.title)}</h3>
     <table class="kv">
       ${x.summary ? `<tr><th>Change</th><td>${esc(x.summary)}</td></tr>` : ''}
@@ -116,31 +134,31 @@ function fixCard(x) {
 }
 
 const CSS = `
-*{box-sizing:border-box} body{font:11px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#101828;margin:0}
-h1{font-size:24px;margin:0 0 4px} h2{font-size:16px;margin:22px 0 10px;padding-bottom:6px;border-bottom:2px solid #eaecf0;page-break-after:avoid} h3{font-size:13px;margin:6px 0 8px}
-.cover{padding:6px 0 4px} .brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;margin-bottom:14px;border-bottom:2px solid #eaecf0} .brandbar .logo{height:28px;width:auto;display:block} .brandbar .by{text-align:right;color:#667085;font-size:10px;line-height:1.35} .brandbar .by b{color:#6E56F8;font-size:12px} .muted{color:#667085} .meta-grid{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;margin-top:12px} .meta-grid b{color:#475467;font-weight:600}
-.banner{background:#fef6ee;border:1px solid #f9dbaf;color:#93370d;border-radius:8px;padding:8px 12px;margin:12px 0}
-.rings{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0} .ring{width:82px;text-align:center} .ring-label{font-weight:600;color:#344054} .delta{font-size:10px} .delta.up{color:#067647} .delta.down{color:#b42318}
-.counts{display:flex;gap:10px;margin:8px 0} .count{flex:1;border-radius:8px;padding:8px 10px;color:#fff} .count b{display:block;font-size:20px}
-table.list{width:100%;border-collapse:collapse;font-size:10px} table.list th,table.list td{border-bottom:1px solid #eaecf0;padding:4px 6px;text-align:left;vertical-align:top} table.list th{background:#f9fafb}
-.issue{border:1px solid #eaecf0;border-left:4px solid #d0d5dd;border-radius:8px;padding:10px 12px;margin:0 0 12px;page-break-inside:avoid}
-.sev-critical{border-left-color:${SEV_COLOR.critical}} .sev-high{border-left-color:${SEV_COLOR.high}} .sev-medium{border-left-color:${SEV_COLOR.medium}} .sev-low{border-left-color:${SEV_COLOR.low}}
-.issue-head{display:flex;gap:6px;align-items:center} .id{margin-left:auto;color:#667085;font-weight:600}
-.pill{display:inline-block;color:#fff;border-radius:999px;padding:1px 8px;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px} .pill.cat{background:#eef4ff;color:#3538cd} .pill.safe{background:#ecfdf3;color:#067647} .pill.risky{background:#fef6ee;color:#b93815}
-table.kv{border-collapse:collapse;width:100%} table.kv th{width:120px;text-align:left;color:#475467;font-weight:600;padding:2px 8px 2px 0;vertical-align:top} table.kv td{padding:2px 0;word-break:break-word}
-code{font:9.5px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#f2f4f7;border-radius:4px;padding:1px 4px}
-.visual{margin-top:8px} .shot{max-width:100%;max-height:420px;border:1px solid #eaecf0;border-radius:6px;display:block}
-pre.code,pre.diff{font:9px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#0c111d;color:#d0d5dd;border-radius:6px;padding:8px 10px;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
-pre.code i{display:inline-block;width:34px;color:#667085;font-style:normal} pre.code .hl{background:#7a2e0e;display:inline-block;width:100%}
-pre.diff .add{color:#75e0a7} pre.diff .del{color:#fda29b} pre.diff .hunk{color:#84caff} pre.diff .meta{color:#98a2b3}
-.ba{display:flex;gap:10px;margin-top:8px} .ba.stack{flex-direction:column} .ba figure{flex:1;margin:0} .ba img{max-width:100%;max-height:320px;border:1px solid #eaecf0;border-radius:6px} .ba figcaption{text-align:center;font-weight:600;color:#475467} .noshot{height:80px;border:1px dashed #d0d5dd;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#98a2b3}
-ul{margin:4px 0 0 16px;padding:0}
+*{box-sizing:border-box;margin:0} body{font:500 11px/1.5 "Bai Jamjuree",system-ui,"Noto Sans",sans-serif;color:${C.ink};font-variant-numeric:tabular-nums}
+h1{font-size:27px;line-height:1.1;font-weight:700;letter-spacing:-.02em;text-wrap:balance} h2{font-size:16px;font-weight:600;line-height:1.25;margin:26px 0 9px;page-break-after:avoid} h3{font-size:13.5px;font-weight:600;line-height:1.3;margin:2px 0 7px}
+b{font-weight:600} .muted{color:${C.muted}} .up{color:${C.ok}} .down{color:${C.red}} ul{padding:0 0 0 16px} li+li{margin-top:3px} .gap{height:12px}
+.brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px} .brandbar .logo{height:28px;width:auto;display:block} .brandbar .by{text-align:right;color:${C.muted};font-size:10px;line-height:1.35} .brandbar .by b{color:${C.blue};font-size:13px;font-weight:700}
+.cover{background:${C.blue};color:#fff;border-radius:3px;position:relative;height:196px;overflow:hidden} .cover .narad{position:absolute;right:26px;top:12px;width:236px} .cover .in{position:absolute;left:24px;right:280px;top:26px} .cover .in .muted{margin-top:7px;color:#CED9F2} .scale{position:absolute;left:24px;bottom:0;width:400px;height:18px}
+.meta-grid{display:grid;grid-template-columns:110px 1fr;margin-top:14px} .meta-grid>*{border-top:1px solid ${C.line};padding:4px 0} .meta-grid>:nth-child(-n+2){border-top:0} .meta-grid b{color:${C.muted}}
+.banner{background:${C.tint};border-radius:3px;padding:8px 12px;margin:12px 0 0}
+.score{display:grid;grid-template-columns:110px 1fr 92px;gap:14px;align-items:center;border-top:1px solid ${C.line};padding:5px 0;font-weight:600} .meter{height:7px;background:${C.ground};position:relative} .meter i{position:absolute;left:0;top:0;bottom:0} .meter u{position:absolute;top:-3px;bottom:-3px;width:2px;background:${C.ink}} .num{text-align:right} .num .muted{font-weight:500}
+.counts{display:flex;flex-wrap:wrap;gap:4px 30px;margin:16px 0 8px;font-weight:600} .counts b{font-size:22px;line-height:1;font-weight:700;margin-right:6px}
+table.list{width:100%;border-collapse:collapse;font-size:10px} table.list th,table.list td{border-bottom:1px solid ${C.line};padding:5px 8px 5px 0;text-align:left;vertical-align:top} table.list th{color:${C.muted};font-weight:600} tr{page-break-inside:avoid} table.list tr:first-child{page-break-after:avoid}
+.issue{border-top:1px solid ${C.edge};padding:12px 0 16px;page-break-inside:avoid}
+.issue-head{display:flex;gap:16px;align-items:baseline;color:${C.muted}} .issue-head b{font-weight:700} .id{margin-left:auto;font-weight:600}
+table.kv{border-collapse:collapse;width:100%} table.kv th{width:120px;text-align:left;color:${C.muted};font-weight:600;padding:2px 8px 2px 0;vertical-align:top} table.kv td{padding:2px 0;word-break:break-word}
+code{font:9.5px/1.4 ui-monospace,Menlo,Consolas,monospace;background:${C.tint};border-radius:2px;padding:1px 4px}
+.visual{margin-top:9px} .shot{max-width:100%;max-height:420px;border:1px solid ${C.edge};border-radius:3px;display:block}
+pre.code,pre.diff{font:9px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#10245C;color:#D9E2F8;border-radius:3px;padding:9px 11px;white-space:pre-wrap;word-break:break-all;margin:9px 0 0}
+pre.code i{display:inline-block;width:34px;color:#93A9DF;font-style:normal} pre.code .hl{background:#2B4A9E;display:inline-block;width:100%}
+pre.diff .add{color:#7FE0B8} pre.diff .del{color:#FFA3B1} pre.diff .hunk{color:#FFD58A} pre.diff .meta{color:#A9BCEB}
+.ba{display:flex;gap:12px;margin-top:9px} .ba.stack{flex-direction:column} .ba figure{flex:1} .ba img{max-width:100%;max-height:320px;border:1px solid ${C.edge};border-radius:3px} .ba figcaption{font-weight:600;margin-top:4px} .noshot{height:80px;background:${C.tint};border-radius:3px;display:flex;align-items:center;justify-content:center;color:${C.muted}}
 `;
 
 export function renderHtml(m) {
   const counts = m.counts || {};
   const L = [];
-  L.push(`<div class="cover"><div class="brandbar">${logo()}<div class="by"><b>Narad</b> · Shopify QA<br>Teeno lok ki khabar. Desktop, tablet, mobile.</div></div><h1>${esc(m.title)}</h1><div class="muted">${esc(m.subtitle || '')}</div>
+  L.push(`<div class="brandbar">${logo()}<div class="by"><b>Narad</b> Shopify QA<br>Teeno lok ki khabar. Desktop, tablet, mobile.</div></div><div class="cover">${narad()}${scale(counts)}<div class="in"><h1>${esc(m.title)}</h1><div class="muted">${esc(m.subtitle || '')}</div></div></div>
     <div class="meta-grid">
       <b>Store</b><span>${esc(m.store)} (${esc(m.domain)})</span>
       <b>Theme tested</b><span>${esc(m.themeId)}${m.themeName ? ` “${esc(m.themeName)}”` : ''} — Shopify CLI development theme</span>
@@ -149,21 +167,21 @@ export function renderHtml(m) {
       <b>Commit</b><span>${esc(m.commit || 'n/a')}</span>
       <b>Date</b><span>${esc(m.date)}</span>
       <b>Scopes</b><span>${esc((m.scopes || []).join(', '))} · devices ${esc((m.devices || []).join(', '))}</span>
-    </div></div>`);
+    </div>`);
   if (m.notes?.length) L.push(m.notes.map((n) => `<div class="banner">${esc(n)}</div>`).join(''));
 
-  L.push('<h2>Scores</h2><div class="rings">');
-  for (const a of AREAS) L.push(ring(AREA_LABEL[a], m.scores?.[a], m.scoresBefore?.[a]));
+  L.push('<h2>Scores</h2><div class="scores">');
+  for (const a of AREAS) L.push(scoreRow(AREA_LABEL[a], m.scores?.[a], m.scoresBefore?.[a]));
   L.push('</div>');
-  L.push(`<div class="counts">${['critical', 'high', 'medium', 'low'].map((s) => `<div class="count" style="background:${SEV_COLOR[s]}"><b>${counts[s] ?? 0}</b>${cap(s)}</div>`).join('')}${counts.check === undefined ? '' : `<div class="count" style="background:#5925dc"><b>${counts.check}</b>Check by hand</div>`}</div>`);
+  L.push(`<div class="counts">${['critical', 'high', 'medium', 'low'].map((s) => `<div><b style="color:${SEV_COLOR[s]}">${counts[s] ?? 0}</b>${cap(s)}</div>`).join('')}${counts.check === undefined ? '' : `<div><b style="color:${C.blue}">${counts.check}</b>Check by hand</div>`}</div>`);
   L.push(`<div class="muted">${esc(m.scoreFormula || '')}</div>`);
 
   if (m.designRows?.length) {
     const after = m.designRows.some((r) => r.after !== null && r.after !== undefined);
     const p = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
-    const col = (v) => (v === null || v === undefined ? '#667085' : v < 0.01 ? '#067647' : v < 0.08 ? '#b54708' : '#b42318');
+    const col = (v) => (v === null || v === undefined ? C.muted : v < 0.01 ? C.ok : v < 0.08 ? C.amber : C.red);
     const hd = (v) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${v}px`);
-    L.push(`<h2>Design match (pixel-perfect)</h2><div class="muted">Share of pixels that differ from the design per section, at the design's width. Images and video are masked (store content never matches placeholders). Green &lt; 1%, amber &lt; 8%, red ≥ 8%. Height Δ = store section height minus design.</div><br>`);
+    L.push(`<h2>Design match (pixel-perfect)</h2><div class="muted">Share of pixels that differ from the design per section, at the design's width. Images and video are masked (store content never matches placeholders). Green &lt; 1%, amber &lt; 8%, red ≥ 8%. Height Δ = store section height minus design.</div><div class="gap"></div>`);
     L.push(`<table class="list"><tr><th>Design frame</th><th>Page</th><th>Section (store ↔ design)</th><th>Mismatch${after ? ' before' : ''}</th>${after ? '<th>After</th>' : ''}<th>Height Δ${after ? ' before → after' : ''}</th></tr>`);
     for (const r of m.designRows) L.push(`<tr><td>${esc(r.frame)}</td><td>${esc(r.page)} @ ${esc(r.width)}px</td><td>${esc(r.section)}</td><td style="color:${col(r.before)};font-weight:700">${p(r.before)}</td>${after ? `<td style="color:${col(r.after)};font-weight:700">${p(r.after)}</td>` : ''}<td>${esc(hd(r.heightBefore))}${after ? ` → ${esc(hd(r.heightAfter))}` : ''}</td></tr>`);
     L.push('</table>');
@@ -171,7 +189,7 @@ export function renderHtml(m) {
 
   if (m.fixes?.length) {
     const by = (o) => m.fixes.filter((x) => x.outcome === o).length;
-    L.push(`<h2>Fixes (${m.fixes.length})</h2><div class="muted">Fixed ${by('fixed')} · still failing ${by('still_failing')} · applied, not re-tested ${by('not_retested')} · not applied ${by('rejected') + by('failed') + by('no_change') + by('blocked')}</div><br>`);
+    L.push(`<h2>Fixes (${m.fixes.length})</h2><div class="muted">Fixed ${by('fixed')} · still failing ${by('still_failing')} · applied, not re-tested ${by('not_retested')} · not applied ${by('rejected') + by('failed') + by('no_change') + by('blocked')}</div><div class="gap"></div>`);
     for (const x of m.fixes) L.push(fixCard(x));
   }
 
@@ -183,7 +201,7 @@ export function renderHtml(m) {
   if (detailed.length) {
     L.push('<table class="list"><tr><th>ID</th><th>Severity</th><th>Category</th><th>Area</th><th>Title</th></tr>');
     for (const f of detailed) L.push(`<tr><td>${esc(f.id)}</td><td style="color:${SEV_COLOR[f.severity] || SEV_COLOR.low};font-weight:700">${esc(cap(f.severity))}</td><td>${esc(f.category)}</td><td>${esc(f.area)}</td><td>${esc(f.title)}</td></tr>`);
-    L.push('</table><br>');
+    L.push('</table><div class="gap"></div>');
     for (const f of detailed) L.push(issueCard(f));
   } else {
     L.push('<div class="muted">No individual issues.</div>');
@@ -195,7 +213,7 @@ export function renderHtml(m) {
   }
   if (m.needsHuman?.length) L.push(`<h2>Needs human</h2><ul>${m.needsHuman.map((n) => `<li><b>${esc(n.id)}</b> ${esc(n.text)}</li>`).join('')}</ul>`);
   if (m.skipped?.length) L.push(`<h2>Skipped checks (not run, not passed)</h2><ul>${m.skipped.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${L.join('\n')}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fonts()}${CSS}</style></head><body>${L.join('\n')}</body></html>`;
 }
 
 export async function renderPdf(model, outFile) {
@@ -214,8 +232,8 @@ export async function renderPdf(model, outFile) {
       printBackground: true,
       margin: { top: '16mm', bottom: '16mm', left: '12mm', right: '12mm' },
       displayHeaderFooter: true,
-      headerTemplate: `<div style="font-size:8px;color:#98a2b3;width:100%;padding:0 12mm">${esc(model.title)}</div>`,
-      footerTemplate: '<div style="font-size:8px;color:#98a2b3;width:100%;padding:0 12mm;display:flex;justify-content:space-between"><span>Dynamic Dreamz · QA by Narad</span><span>Page <span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
+      headerTemplate: `<div style="font-size:8px;color:#42607A;width:100%;padding:0 12mm">${esc(model.title)}</div>`,
+      footerTemplate: '<div style="font-size:8px;color:#42607A;width:100%;padding:0 12mm;display:flex;justify-content:space-between"><span>Dynamic Dreamz, QA by Narad</span><span>Page <span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
     });
   } finally {
     await browser.close();

@@ -117,6 +117,15 @@ const EXACT = {
   'U-intrusive-popup': ['A pop-up covers the phone screen at once', 'Shoppers must close it before they see the store.'],
   'U-atc-fold': ['Add to cart is far down on phones', 'Shoppers must scroll to find the button.'],
   'U-duplicate-pageview': ['Visits are counted twice', 'Visitor numbers and ad results are wrong.'],
+  // Whole store
+  'W-link-target': ['Links with different names all open the same full product list', 'Shoppers pick one thing and get every product instead.'],
+  'W-count-name': ['The number of products differs from page to page', 'Shoppers see two different numbers for the same thing.'],
+  'W-count-total': ['The store’s total numbers don’t match', 'Small, but it looks careless.'],
+  'W-old-domain': ['Some links lead to the old website', 'Shoppers leave the store or reach a page that no longer exists.'],
+  'W-sku-search': ['Searching an exact part number doesn’t show that part first', 'Shoppers who know the number must look through other products.'],
+  'W-title-wrong': ['Some products show another product’s number on Google', 'People click the wrong product or don’t find the right one.'],
+  'W-title-duplicate': ['Several products share the same Google title', 'Google and shoppers can’t tell them apart.'],
+  'W-cart-total': ['The product page shows a higher total than the cart', 'Either the extra charge is never collected, or shoppers see a wrong price.'],
   // Accessibility
   'A-h1-count': ['The page doesn’t have one clear main heading', 'Screen readers and Google can’t tell what the page is about.'],
   'A-lang': ['The page doesn’t say which language it is in', 'Screen readers may read it with the wrong voice.'],

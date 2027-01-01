@@ -114,7 +114,7 @@ export function countFindings(list) {
 /** Error text of a first try that Narad ends on purpose, so the same test runs again. */
 export const REPEAT_MARK = 'QA repeat check:';
 // Read from the page source or re-checked in place: a second visit adds nothing.
-const NO_REPEAT = /^(L-|G-(horizontal-scroll|broken-image|console-error|failed-request|js-exception|footer-link|http-status|translation-missing|liquid-error)|H-featured-link)/;
+const NO_REPEAT = /^(L-|W-|G-(horizontal-scroll|broken-image|console-error|failed-request|js-exception|footer-link|http-status|translation-missing|liquid-error)|H-featured-link)/;
 export const needsRepeat = (f) => ['functional', 'ux'].includes(f.area) && f.severity !== 'low' && f.category !== 'content' && !NO_REPEAT.test(f.check);
 
 /**

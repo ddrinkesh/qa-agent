@@ -164,6 +164,8 @@ Then sit back. The progress screen tells the story while Narad works. **Narad st
 Click **Fix selected** (or **Finish without fixing**). The rest is automatic.
 
 > [!TIP]
+> The logo and the **Home** tab always go to the home screen; the **Current checkup** tab goes back to the open checkup, which keeps running. Narad does one checkup at a time.
+>
 > Recent checkups on the home screen have a **Run again** button. Use it to re-test a store after a theme change.
 
 ---
@@ -216,10 +218,14 @@ Click **Setup check** (top right) any time.
 
 <br>
 
-Password-protected stores need the password in a local `.env` file, never in git:
+Narad asks for it. Right after the theme download it checks if the store has a password page, and shows a password box if it does not know the password or the saved one stopped working. Get the password from the project manager in private (Shopify admin → Online Store → Preferences → Password protection).
+
+Narad tries the password on the store first. Only a working one is saved, in the local `.env` file of this PC (never in git, logs or reports), so you type it once per store on each PC. The checkup then continues where it stopped.
+
+For runs from the terminal (`npm run qa`), add it by hand:
 
 1. Find the store's config in `stores/<store>.yml` and the variable name in `password_env`.
-2. Add that variable to `.env` in the `qa-agent` folder. Get the value from the project manager in private.
+2. Add that variable to `.env` in the `qa-agent` folder.
 3. Check it: `npm run validate-config` shows which secrets are set (never their values).
 
 </details>

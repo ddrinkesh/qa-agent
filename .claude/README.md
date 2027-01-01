@@ -99,7 +99,7 @@ The flow has **one stop**:
 - **What cuts a run off:** the dashboard crashes, the PC runs out of memory, the Narad window is closed, Ctrl+C is pressed, the PC restarts, the Stop button is pressed, or a step fails.
 - **Crash or out of memory:** `qa` starts the dashboard again after 3 seconds, and the run continues by itself. It does this at most 3 times in the same step. After that it waits for a person.
 - **Ctrl+C or closed window:** this pauses the run. The next `qa` shows "Your checkup was paused" with **Continue from "<step>"**. If the pause was less than 12 hours ago, the run continues by itself.
-- **A step failed or Stop was pressed:** the error screen has **Continue from "<step>"** next to **Start over**. Unfinished runs in "Recent checkups" also have **Continue**.
+- **A step failed or Stop was pressed:** the error screen has **Continue from "<step>"** next to **Redo all steps**. Unfinished runs in "Recent checkups" also have **Continue**.
 - **What a resumed run keeps:**
   - It uses the same clone and the same `qa-fix/...` branch.
   - The engine continues the same `results/` run (`run-qa.js --resume`): finished steps are kept, and partial Playwright output is moved to `raw/stale-*`.

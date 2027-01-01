@@ -9,8 +9,8 @@ import { loadStore } from './lib/config.js';
 import { writeJson } from './lib/state.js';
 import { discoveryGet } from './lib/store-fetch.js';
 
-const locs = (xml) => [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
-const toPath = (u) => {
+export const sitemapLocs = (xml) => [...String(xml).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+export const toPath = (u) => {
   try {
     const x = new URL(u);
     return x.pathname + (x.search || '');
@@ -38,7 +38,7 @@ export async function discover(cfg, rawGet) {
   let sitemaps = [];
   try {
     const idx = await get('/sitemap.xml');
-    if (idx.status === 200) sitemaps = locs(idx.text);
+    if (idx.status === 200) sitemaps = sitemapLocs(idx.text);
     else notes.push(`sitemap.xml returned ${idx.status}`);
   } catch (e) {
     notes.push(`sitemap.xml failed: ${e.message}`);
@@ -57,7 +57,7 @@ export async function discover(cfg, rawGet) {
     for (const sm of pick(kind)) {
       try {
         const r = await get(toPath(sm));
-        if (r.status === 200) return locs(r.text).map(toPath).filter((p) => p.startsWith('/') && !/\.(jpe?g|png|webp|gif)$/i.test(p)).slice(0, n);
+        if (r.status === 200) return sitemapLocs(r.text).map(toPath).filter((p) => p.startsWith('/') && !/\.(jpe?g|png|webp|gif)$/i.test(p)).slice(0, n);
       } catch (e) {
         notes.push(`sitemap ${kind} failed: ${String(e.message).slice(0, 120)}`);
       }

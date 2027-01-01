@@ -112,6 +112,10 @@ export const test = base.extend({
       get searchHit() {
         return urls().search_hit;
       },
+      /** Hosts this store really renders on (found at login). */
+      get storeHosts() {
+        return urls().store_hosts || [];
+      },
       sel: (key) => {
         if (!SELECTORS[key]) throw new Error(`Unknown selector key "${key}"`);
         return SELECTORS[key];
@@ -208,10 +212,22 @@ export const test = base.extend({
 
 export { expect };
 
+/** page.goto, repeated when the page reloads itself at that moment (cart after a change): that stops our navigation. */
+async function openPage(page, url, opts) {
+  for (let i = 0; ; i++) {
+    try {
+      return await page.goto(url, opts);
+    } catch (e) {
+      if (i >= 3 || !/interrupted by another navigation|net::ERR_ABORTED/.test(e.message)) throw e;
+      await page.waitForTimeout(500);
+    }
+  }
+}
+
 /** page.goto that waits and tries again when the store refuses the page. Still refused = not tested. */
 export async function gotoStore(page, url, opts = {}) {
   for (const wait of [2000, 5000, 0]) {
-    const res = await page.goto(url, opts);
+    const res = await openPage(page, url, opts);
     if (!res || !isRefusal(res.status(), res.headers()['cf-mitigated'])) return res;
     if (wait) await page.waitForTimeout(wait);
   }
