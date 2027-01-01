@@ -7,17 +7,17 @@
 ### *Teeno lok ki khabar.* Desktop, tablet, mobile.
 
 **The in-house Shopify store checkup agent of Dynamic Dreamz.**<br>
-Narad visits a store like a shopper on a phone, a tablet and a big screen, finds what is broken, slow or off-design, fixes it, and hands you before-and-after PDF reports.
+Narad visits a store like a shopper on a phone, a tablet and a big screen, finds what is broken, slow or off-design, fixes it if you want, and hands you PDF reports.
 
-![Runs on](https://img.shields.io/badge/runs%20on-your%20own%20PC-6E56F8?style=for-the-badge)
-![Node](https://img.shields.io/badge/node-20%2B-14B3A3?style=for-the-badge)
-![Live theme](https://img.shields.io/badge/live%20theme-never%20touched-FF6B4A?style=for-the-badge)
+![Runs on](https://img.shields.io/badge/runs%20on-your%20own%20PC-23459F?style=for-the-badge)
+![Node](https://img.shields.io/badge/node-20%2B-1A3580?style=for-the-badge)
+![Live theme](https://img.shields.io/badge/live%20theme-never%20changed-10245C?style=for-the-badge)
 
-[Install](#-install-once-10-minutes) · [First start](#-first-start) · [Run a checkup](#-run-a-checkup) · [What you get](#-what-you-get) · [Help](#-something-red-quick-fixes) · [FAQ](#-faq)
+[Install](#-install-once-10-minutes) · [First start](#-first-start) · [Run a checkup](#-run-a-checkup) · [Special requests](#-special-requests) · [What you get](#-what-you-get) · [Help](#-something-red-quick-fixes) · [FAQ](#-faq)
 
 <br>
 
-<img src="assets/readme/01-welcome.png" alt="Narad welcome screen asking for your name" width="900">
+<img src="assets/readme/02-home.png" alt="Narad home screen: a line drawing of the Narad robot with eight numbered parts, one for each kind of check" width="900">
 
 </div>
 
@@ -27,16 +27,37 @@ Narad visits a store like a shopper on a phone, a tablet and a big screen, finds
 
 <table>
 <tr>
-<td width="25%" align="center"><h3>🔗</h3><b>1. Give two links</b><br><sub>The store address and its GitHub theme code.</sub></td>
-<td width="25%" align="center"><h3>🕵️</h3><b>2. Narad checks</b><br><sub>Pages, buttons, cart, speed, design, accessibility, SEO, code and security.</sub></td>
-<td width="25%" align="center"><h3>✅</h3><b>3. You pick fixes</b><br><sub>Every problem comes with a screenshot or code excerpt.</sub></td>
-<td width="25%" align="center"><h3>📄</h3><b>4. Get reports</b><br><sub>PDF 1 (bugs) and PDF 2 (after fixes), plus a GitHub pull request.</sub></td>
+<td width="25%" align="center"><h3>🔗</h3><b>1. Give the store link</b><br><sub>Add the theme's GitHub link if you want fixes.</sub></td>
+<td width="25%" align="center"><h3>🕵️</h3><b>2. Narad checks</b><br><sub>Pages, buttons, cart, speed, design, and your own special requests.</sub></td>
+<td width="25%" align="center"><h3>✅</h3><b>3. You pick the fixes</b><br><sub>Or take only the report.</sub></td>
+<td width="25%" align="center"><h3>📄</h3><b>4. Get your reports</b><br><sub>As PDFs, ready to share. Fixes go to GitHub as a pull request.</sub></td>
 </tr>
 </table>
 
-| 🛒 Works properly | 🎨 Looks right | 😊 Easy to use | ♿ Works for everyone |
-|:---:|:---:|:---:|:---:|
-| **🔎 Found on Google** | **⚡ Loads fast** | **🧰 Code health** | **🔒 Safety** |
+**Eight kinds of checks.** On the home screen, point at a number to see what is checked.
+
+| | Check | What Narad looks at |
+|:---:|---|---|
+| **1** | **Works properly** | Menus, search, filters, options, cart, the way to checkout, pages that show errors |
+| **2** | **Looks right** | Cut-off or overlapping text, phone pages that slide sideways, missing pictures, your design |
+| **3** | **Easy to use** | Pop-ups that fill a phone, “Add to cart” too far down, dead ends |
+| **4** | **Works for everyone** | Contrast, keyboard, names for pictures and icons, WCAG 2.2 AA where a tool can check it |
+| **5** | **Found on Google** | Titles, descriptions, product data, broken links, sitemap |
+| **6** | **Loads fast** | Google Lighthouse on the main pages |
+| **7** | **Code health** | Shopify Theme Check, old Liquid, debug messages, files that grew too long |
+| **8** | **Safety** | Keys in the code, unsafe output, scripts from other companies, libraries with known holes |
+
+<img src="assets/readme/10-home-detail.png" alt="Home screen with the details of check 1, Works properly, open beside the drawing" width="760">
+
+### Two ways to use it
+
+| | 🔧 Check and fix | 📄 Report only |
+|---|---|---|
+| **For** | Stores whose theme code you can reach | A report to share, fixes made by hand, or no GitHub link |
+| **You give** | Store link + GitHub link of the theme | Only the store link |
+| **Narad tests** | A private copy of the theme that shoppers can't see | The live site, or the theme of a preview link you paste |
+| **You get** | Bug report, fixes, final report, pull request | One report. Nothing is uploaded or changed |
+| **Not checked** | — | Code health and the code part of Safety. On the live site also Add to cart, the cart and the way to checkout |
 
 > [!NOTE]
 > Narad runs **on your own computer only** (`http://localhost:4317/`). Each team member installs their own copy. Nobody else on the network can open your Narad.
@@ -45,19 +66,21 @@ Narad visits a store like a shopper on a phone, a tablet and a big screen, finds
 
 ## 🧰 Before you start
 
-Tick these off once. Narad's **Setup check** button shows the same list in green and red later.
+Tick these off once. Later, the light at the top right of Narad (**Ready to check**, or **1 thing to set up**) opens the same list in green and red.
 
 | | What | Why Narad needs it | How to get it |
 |:---:|---|---|---|
 | ☐ | **Linux PC** | The `qa` command and desktop icon are made for Linux | macOS works with `npm run dashboard -- --open` · Windows: no launcher yet |
 | ☐ | **Node.js 20+** | Runs Narad | [nodejs.org](https://nodejs.org) or `nvm install 20` |
+| ☐ | **Claude Code**, logged in | AI review, special requests and fixes | `claude auth login` |
 | ☐ | **Git** + your name | Downloads theme code, commits fixes | `git config --global user.name "Your Name"` |
-| ☐ | **GitHub access** | Read the client theme repos, push fix branches | SSH key on GitHub (`ssh -T git@github.com` says *Hi*) |
-| ☐ | **Shopify CLI** | Makes a private preview theme to test on | `npm install -g @shopify/cli` |
-| ☐ | **Store access** | Staff or collaborator account on each client store | Ask the project manager |
-| ☐ | **Claude Code**, logged in | AI review, triage and fixes | `claude auth login` |
-| ☐ | *GitHub CLI* (optional) | Opens pull requests for you | `gh auth login` |
-| ☐ | *Figma* (optional) | Pixel-perfect design check | In Claude Code: `/mcp` → authenticate `plugin:figma:figma` |
+| ☐ | **GitHub login** ¹ | Reads the client theme repos, sends fix branches | `gh auth login`, or an SSH key on GitHub (`ssh -T git@github.com` says *Hi*) |
+| ☐ | **Shopify CLI** ¹ | Makes the private preview theme to test on | `npm install -g @shopify/cli` |
+| ☐ | **Store access** ¹ | Staff or collaborator account on each client store | Ask the project manager |
+| ☐ | *GitHub CLI* (optional) | Opens pull requests for you | Install `gh`, then `gh auth login` |
+| ☐ | *Figma* (optional) | Pixel-by-pixel design check | In Claude Code: `/mcp` → authenticate `plugin:figma:figma` |
+
+¹ Only for **Check and fix**. **Report only** works without it.
 
 ---
 
@@ -69,7 +92,7 @@ Tick these off once. Narad's **Setup check** button shows the same list in green
 **1. Download Narad**
 
 ```bash
-git clone git@github.com:ddrinkesh/qa-agent.git
+git clone https://github.com/ddrinkesh/qa-agent.git     # with an SSH key: git@github.com:ddrinkesh/qa-agent.git
 cd qa-agent
 ```
 
@@ -98,7 +121,7 @@ You get:
 
 ```bash
 claude auth login                                     # Claude Code
-shopify theme list --store <shop>.myshopify.com       # once per client store
+shopify theme list --store <shop>.myshopify.com       # once per client store, for Check and fix
 ```
 
 ---
@@ -114,14 +137,14 @@ qa
 A terminal window opens and the dashboard opens in your browser at **http://localhost:4317/**.
 
 > [!WARNING]
-> Keep that terminal window open while you work. Closing it (or pressing `Ctrl+C`) stops Narad and any running checkup.
+> Keep that terminal window open while you work. Closing it (or pressing `Ctrl+C`) stops Narad. A running checkup is then paused, not lost: start Narad again and press **Continue**.
 
 The first time, Narad asks your name. It is saved **only on this computer** and is written on the checkups you start and the fixes you approve.
 
 <table>
 <tr>
-<td width="50%"><img src="assets/readme/02-home.png" alt="Home screen with greeting and Start a new checkup button"><br><sub><b>Home.</b> Your greeting, the readiness light and your recent checkups.</sub></td>
-<td width="50%"><img src="assets/readme/05-change-name.png" alt="Change your name dialog"><br><sub><b>Change your name.</b> Click the 👤 name button at the top right, any time.</sub></td>
+<td width="50%"><img src="assets/readme/01-welcome.png" alt="Welcome screen that asks for your name"><br><sub><b>Welcome.</b> Type your name and press <b>Let’s begin</b>.</sub></td>
+<td width="50%"><img src="assets/readme/05-change-name.png" alt="Change your name dialog"><br><sub><b>Change your name.</b> Click your name at the top right, any time.</sub></td>
 </tr>
 </table>
 
@@ -130,43 +153,94 @@ The first time, Narad asks your name. It is saved **only on this computer** and 
 ## 🩺 Run a checkup
 
 ```mermaid
-flowchart LR
-    A([✨ Start a new checkup]) --> B[🏪 Store link]
-    B --> C[💻 GitHub theme link]
-    C --> D[🎨 Design links<br/>optional]
-    D --> E[🕵️ Narad checks<br/>phone · tablet · big screen]
-    E --> F[📄 PDF 1<br/>bug report]
-    F --> G{✅ You pick fixes}
-    G -->|Fix selected| H[🛠️ Narad fixes<br/>and re-tests]
-    G -->|Finish without fixing| J([🏁 Done])
-    H --> I[📄 PDF 2<br/>final report]
-    I --> J
-    J -.->|you confirm| K[🚀 Send fixes to GitHub<br/>pull request]
+flowchart TD
+    A([Start a new checkup]) --> B[Store link]
+    B --> C{Should I fix things too?}
+    C -->|Check and fix| D[GitHub link of the theme]
+    C -->|Report only| E
+    D --> E[Design links and special requests<br/>both optional]
+    E --> F[Narad checks the store<br/>phone, tablet, big screen]
+    F -->|Report only| R([One PDF report])
+    F -->|Check and fix| G[PDF 1: bug report]
+    G --> H{You pick the fixes}
+    H -->|Just the report| S([Done])
+    H -->|Fix| I[Narad fixes and checks again]
+    I --> J[PDF 2: final report]
+    J -.->|you confirm| K([Pull request on GitHub])
 ```
 
-<img src="assets/readme/03-wizard-store.png" alt="Step 1 of the checkup wizard: which store should I check?" width="760">
+Press **Start a new checkup** and answer five short questions:
 
 | Step | What you do | Tip |
 |:---:|---|---|
-| **1 · Store** | Paste the store address | The `.myshopify.com` link, the admin link or the public domain all work |
-| **2 · Code** | Paste the theme's GitHub link | Not sure? Ask the developer: *"What's the GitHub link for this store's theme?"* |
-| **3 · Design** | Choose **No, just check the store** or **Yes, compare with a design** | Figma links need `node-id` (right-click a frame → *Copy link to selection*) |
-| **4 · Go** | Pick what to check and on which screens, then start | Defaults are fine. *More options* has branch, checks and screen sizes |
+| **1 · Store** | Paste the store address | The `.myshopify.com` link, the admin link or the public domain all work. For **Report only** on a theme that isn't live yet, paste its preview link |
+| **2 · Fixes** | Choose **Check and fix** and paste the theme's GitHub link, or choose **Report only** | Not sure about the link? Ask the developer: *"What's the GitHub link for this store's theme?"* |
+| **3 · Design** | Choose **No, just check the store** or **Yes, compare with a design** | Figma, Claude or ChatGPT links. Figma links need `node-id` (right-click a frame → *Copy link to selection*) |
+| **4 · Requests** | Write what is special for this store, one request per line, or press **Skip** | See [Special requests](#-special-requests) |
+| **5 · Go** | Pick what to check and on which screens, then **Start the checkup** | Defaults are fine. *Developer options* has the branch, saved store settings and the AI double-check |
 
-Then sit back. The progress screen tells the story while Narad works. **Narad stops only once**, to ask which fixes you want:
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/03-wizard-store.png" alt="Step 1: Which store should I check?"><br><sub><b>Step 1.</b> Each answer puts a part of Narad together.</sub></td>
+<td width="50%"><img src="assets/readme/04-wizard-fixes.png" alt="Step 2: Should I fix things too? Check and fix, or Report only"><br><sub><b>Step 2.</b> Check and fix, or only the report.</sub></td>
+</tr>
+</table>
 
-| Label | Meaning | Ticked by default? |
+Then sit back. The progress screen shows each page, test and finding while Narad works. You can close the browser page and come back.
+
+<img src="assets/readme/07-running.png" alt="Progress screen: test 64 of 120, the pages of the store in a row, and what was found so far" width="760">
+
+### Pick the fixes
+
+In **Check and fix**, Narad stops once and asks which fixes you want:
+
+| Label | Meaning | Already on? |
 |---|---|:---:|
-| ✨ **Easy fix** | Small, safe change (alt text, image sizes, `rel="noopener"`, …) | ✅ |
-| 🔍 **Careful fix** | Layout, CSS or JS change. Click **Preview change** to see the exact diff first | ☐ |
-| **Can't fix in code** | Store content, an app, or Shopify itself. Reported only | — |
+| 🔧 **Easy fix** | Small, safe change (alt text, image sizes, `rel="noopener"`, …) | ✅ |
+| 🔍 **Careful fix** | Layout, CSS or JS change. Press **Show me the change** to see it first | ☐ |
+| 🚫 **Can't fix in code** | Store content, an app, or Shopify itself. Only in the report | — |
 
-Click **Fix selected** (or **Finish without fixing**). The rest is automatic.
+Anything Narad is not sure about is marked **Please check**. Switch on what you want and press **Fix**, or press **Just the report, no fixes**. The rest is automatic.
+
+<img src="assets/readme/08-review.png" alt="Review screen: your requests with their answers, and a list of problems with a Fix it switch each" width="760">
 
 > [!TIP]
-> The logo and the **Home** tab always go to the home screen; the **Current checkup** tab goes back to the open checkup, which keeps running. Narad does one checkup at a time.
+> Narad does one checkup at a time. The logo and the **Home** tab go home; the **Current checkup** tab goes back to the open checkup, which keeps running.
 >
-> Recent checkups on the home screen have a **Run again** button. Use it to re-test a store after a theme change.
+> **Check again** in *Recent checkups* tests a store again after a theme change.
+
+### If something interrupts it
+
+Progress is saved all the time. Finished steps are kept.
+
+- **Narad crashed:** it starts again and continues by itself.
+- **You closed Narad, stopped the checkup or restarted the PC:** start Narad and press **Continue** under *Recent checkups*.
+
+---
+
+## 🎯 Special requests
+
+Every client has something special: a discount, a size chart, a bundle. Write it in your own words in step 4, and the AI tests it itself in a real browser.
+
+<img src="assets/readme/06-wizard-requests.png" alt="Step 4: Anything special I should test? Two requests are typed in, one per line" width="760">
+
+| Write | Instead of | Why |
+|---|---|---|
+| *Buy 2 shirts: the 10% discount shows in the cart* | *Check the discount* | Narad must know what should happen |
+| *On the phone, the menu closes when I tap outside it* | *Menu is fine?* | Name the place and the screen |
+
+| Answer | Meaning |
+|---|---|
+| ✅ **Works** | Tested, with the steps and usually a screenshot |
+| ⚠️ **Problem** | It also becomes a normal issue that you can switch on for a fix. After the fix, Narad tests the request again |
+| ❔ **Not checked** | With the reason, or a question for you |
+
+- Up to 20 requests in one checkup. Narad remembers them for the next checkup of that store on your PC.
+- Narad never places orders, sends forms or logs in as a customer. On the live site it also puts nothing in the cart.
+- Each request takes extra time and Claude usage.
+
+> [!CAUTION]
+> Don't write passwords in requests. They are saved on your PC and shown in the report.
 
 ---
 
@@ -174,12 +248,15 @@ Click **Fix selected** (or **Finish without fixing**). The rest is automatic.
 
 | | Where |
 |---|---|
-| 📄 **PDF 1 · Bug report** — every issue with severity, screenshot or code, and a suggested fix | `reports/<store>/<date>-<theme>-…-1-bug-report.pdf` |
-| 📄 **PDF 2 · Final report** — scores before → after, each fix and its result | `reports/<store>/…-2-final-report.pdf` |
-| 🌿 **Fix branch** — one commit per fix, in a fresh copy of the theme | `work/<store>/clone-<stamp>/` on branch `qa-fix/<store>-<stamp>` |
-| 🚀 **Pull request** — only when you click **Send fixes to GitHub** and confirm | On the theme's GitHub repo |
+| 📄 **PDF 1 · Bug report**: every issue with severity, screenshot or code, and a suggested fix | `reports/<store>/<date>-<theme>-…-1-bug-report.pdf` |
+| 📄 **PDF 2 · Final report**: scores before → after, each fix and its result | `reports/<store>/<date>-<theme>-…-2-final-report.pdf` |
+| 📄 **Report only**: the one report | `reports/<store>/<date>-<theme>-…-report.pdf` |
+| 🌿 **Fix branch**: one commit per fix, in a fresh copy of the theme | `work/<store>/clone-<stamp>/` on branch `qa-fix/<store>-<stamp>` |
+| 🚀 **Pull request**: only when you press **Send to GitHub** and confirm | On the theme's GitHub repo |
 
-Both PDFs open straight from the **Done** screen.
+Your special requests have their own part in every PDF. All reports open straight from the last screen:
+
+<img src="assets/readme/09-done.png" alt="Last screen: both reports, Send to GitHub, scores before and after, what was fixed, and the answers to your requests" width="760">
 
 ---
 
@@ -187,38 +264,41 @@ Both PDFs open straight from the **Done** screen.
 
 | Narad **never** … | Because |
 |---|---|
-| 🚫 changes or publishes the **live theme** | It tests on a private development theme. A guard stops the run if that theme is live. |
+| 🚫 changes or publishes the **live theme** | Fixes are tested on a private development theme. A guard stops the run if that theme is live. **Report only** just looks. |
 | 🚫 places orders, pays, or sends real forms on a live store | Checkout, contact and account requests are blocked. |
 | 🚫 shows up in the client's analytics | Analytics beacons (Shopify, GA, Meta, Klaviyo, …) are blocked. |
 | 🚫 edits products, pages, menus, apps or store settings | Content issues are reported, not changed. |
 | 🚫 deletes theme files or edits `settings_data.json` | Such changes are reverted automatically. |
-| 🚫 merges, or pushes anything without you | The only push is **Send fixes to GitHub**, after your confirm. It pushes only the `qa-fix/...` branch. |
+| 🚫 merges, or pushes anything without you | The only push is **Send to GitHub**, after your confirm. It pushes only the `qa-fix/...` branch. |
 | 🚫 puts passwords or tokens in reports | Secrets are masked in every log, report and PDF. |
 
 ---
 
 ## 🚦 Something red? Quick fixes
 
-Click **Setup check** (top right) any time.
+Click the light at the top right (**Ready to check**, or **1 thing to set up**) any time.
 
 | Narad says | Do this |
 |---|---|
 | **Claude Code: not logged in** | `claude auth login` |
 | **Shopify CLI: not found** | `npm install -g @shopify/cli` |
-| *"I'm not logged in to `<store>` yet."* | `shopify theme list --store <shop>.myshopify.com`, log in with your staff account, then **Try again** |
-| *"I couldn't open the theme code."* | Open the GitHub link in your browser. Your GitHub account needs access to that repo. |
+| **GitHub login for git: git cannot log in to GitHub** | `gh auth login`, or add your SSH key on GitHub |
 | **Git: no user.name** | `git config --global user.name "Your Name"` |
 | **Test browser (Chromium): missing** | `npx playwright install chromium` |
 | **Figma: not connected** | Open Claude Code, run `/mcp`, authenticate `plugin:figma:figma` |
+| *"I'm not logged in to `<store>` yet."* | `shopify theme list --store <shop>.myshopify.com`, log in with your staff account, then **Continue** or **Try again** |
+| *"I couldn't open the theme code."* | Open the GitHub link in your browser. Your GitHub account needs access to that repo. No access? Use **Report only** |
+| *"That theme link doesn't work."* | Get a fresh preview link: Shopify admin → Online Store → Themes → Preview |
+| *"Claude's usage limit is reached."* | Wait until the limit resets, then **Continue**. Finished work is saved |
+| *"Lost touch with Narad. Reconnecting…"* | Did you close the Narad terminal? Run `qa` again |
 | Terminal says *"Port 4317 is already in use"* | Narad is already running. Open http://localhost:4317/ |
-| Page says *"I can't reach the dashboard."* | The Narad terminal was closed. Run `qa` again. |
 
 <details>
 <summary><b>🔐 Store has a storefront password</b></summary>
 
 <br>
 
-Narad asks for it. Right after the theme download it checks if the store has a password page, and shows a password box if it does not know the password or the saved one stopped working. Get the password from the project manager in private (Shopify admin → Online Store → Preferences → Password protection).
+Narad asks for it. Before the checks start, it checks if the store has a password page, and shows a password box if it does not know the password or the saved one stopped working. Get the password from the project manager in private (Shopify admin → Online Store → Preferences → Password protection).
 
 Narad tries the password on the store first. Only a working one is saved, in the local `.env` file of this PC (never in git, logs or reports), so you type it once per store on each PC. The checkup then continues where it stopped.
 
@@ -309,8 +389,12 @@ The dashboard can also create the config from the store link.
 <br>
 
 ```bash
-npm run selftest        # unit tests
-npm run selftest:e2e    # mock store with planted bugs
+npm run selftest           # unit tests
+npm run selftest:browser   # dashboard, design, speed and special requests in a real browser
+npm run selftest:e2e       # mock store with planted bugs
+npm run selftest:clean     # a correct store gives no false alarms
+npm run selftest:refused   # a store that refuses requests is "not tested", never a bug
+npm run selftest:writes    # nothing is written to the store
 ```
 
 </details>
@@ -325,7 +409,19 @@ Agent rules → [`.claude/CLAUDE.md`](.claude/CLAUDE.md) · What gets tested →
 <details>
 <summary><b>Does Narad change the client's live store?</b></summary>
 <br>
-No. It uploads the theme code to your own private development theme and tests that. Shoppers never see it. The live theme is never touched.
+No. With <b>Check and fix</b> it uploads the theme code to your own private development theme and tests that. Shoppers never see it. With <b>Report only</b> it just looks. The live theme is never changed.
+</details>
+
+<details>
+<summary><b>I don't have the GitHub link. Can I still use it?</b></summary>
+<br>
+Yes. Choose <b>Report only</b> in step 2. You get the full report, without fixes and without the code checks.
+</details>
+
+<details>
+<summary><b>We fixed the bugs by hand. How do I check again?</b></summary>
+<br>
+Press <b>Check again</b> next to the store under <i>Recent checkups</i>. It starts a new checkup and writes a new report.
 </details>
 
 <details>
@@ -337,19 +433,19 @@ Yes, each on their own PC. One Narad runs one checkup at a time.
 <details>
 <summary><b>How long does a checkup take?</b></summary>
 <br>
-It depends on the store and the checks picked. The first preview upload can take a few minutes. The progress screen shows each step live.
+It depends on the store, the checks you pick and your special requests. Speed takes the longest. The first preview upload can take a few minutes. The progress screen shows each step live.
 </details>
 
 <details>
 <summary><b>Where are my reports?</b></summary>
 <br>
-In <code>qa-agent/reports/&lt;store&gt;/</code>, and on the Done screen of each checkup.
+In <code>qa-agent/reports/&lt;store&gt;/</code>, on the last screen of each checkup, and under <i>Recent checkups</i>.
 </details>
 
 <details>
 <summary><b>Why does Narad ask my name? Is there a password?</b></summary>
 <br>
-No password: only your own computer can open Narad. The name is only a label for the checkups you start and the fixes you approve. Change it with the 👤 button.
+No password: only your own computer can open Narad. The name is only a label for the checkups you start and the fixes you approve. Click your name at the top right to change it.
 </details>
 
 ---

@@ -69,7 +69,7 @@ local_theme_path: ../client-y-theme
 
 ## Dashboard (repo + store link → PDF → pick fixes → final PDF)
 
-Start it with the **Shopify QA** desktop icon or the `qa` command. Each PC runs its own copy. One-time install on each PC:
+Start it with the **Narad** desktop icon or the `qa` command. Each PC runs its own copy. One-time install on each PC:
 
 ```bash
 npm run install-launcher        # adds `qa` (~/.local/bin) and the desktop icon
@@ -85,15 +85,15 @@ If the dashboard is already running, `qa` only opens the browser. On first start
 - Every run, approval, push, stop and name change is logged in `.qa-state/dashboard/audit.log`, with that name.
 - One QA run at a time.
 
-**Setup check** (button at the top) shows what this PC needs: Node, Chromium, Shopify CLI, Claude login, git, optional `gh`, and Figma (tested on request). Logins to Shopify, Claude, git and Figma happen once, on each PC.
+**Setup check** (the light at the top right: "Ready to check" or "1 thing to set up") shows what this PC needs: Node, Chromium, Shopify CLI, Claude login, git, optional `gh`, and Figma (tested on request). Logins to Shopify, Claude, git and Figma happen once, on each PC.
 
 The flow has **one stop**:
-1. Paste the store link (`<shop>.myshopify.com`, an admin link or the public domain), the theme repo link, optional design links and optional **special requests** (see below). Without a repo link, choose **Report only** (see below). Branch, store config, checks, screen sizes and AI review are under "More options". Recent projects have a **Run again** button.
+1. Paste the store link (`<shop>.myshopify.com`, an admin link or the public domain), the theme repo link, optional design links and optional **special requests** (see below). Without a repo link, choose **Report only** (see below). The last step picks the checks and the screens; branch, saved store settings and the AI double-check are under "Developer options". Recent checkups have a **Check again** button.
 2. The dashboard clones the repo to `work/<store>/clone-<stamp>/` on the local branch `qa-fix/<store>-<stamp>`. It runs theme dev to the CLI development theme; the guard stops the run if that theme's role is `main`. Then it runs the engine against `?preview_theme_id=<dev theme>`.
 3. Claude headless triages the results (`.claude/agents/triage.md`, read-only tools). The dashboard writes **PDF 1**: `reports/<store>/<date>-<theme>-1-bug-report.pdf`, with screenshots or code excerpts per issue.
-4. **The stop:** the review screen lists every issue. Quick (safe) fixes are pre-selected. "Needs a look" (risky) items have **Preview change**: Claude prepares the change and its diff is shown; that exact change is used if the item is ticked. Report-only items (content, platform, app) can't be ticked. Click **Fix selected** or **Finish without fixing**.
-5. The rest is automatic. Claude fixes each ticked issue in the clone; the hooks allow edits only there. Each change is committed, but deletions and `settings_data.json` edits are reverted. The dashboard waits until theme dev has synced the changed files, re-runs the affected scopes plus `code` (and `speed` if it ran first), compares the designs again, and writes **PDF 2**: `…-2-final-report.pdf`.
-6. Done screen: both PDFs, scores before → after, each fix with its outcome. **Send fixes to GitHub** (after a confirm dialog) pushes only the `qa-fix/...` branch and opens a pull request with `gh`. Without `gh`, it shows the host's "create pull request" page (GitHub, GitLab, Bitbucket). It never merges and never pushes another branch.
+4. **The stop:** the review screen lists every issue. **Easy fix** (safe) items are already switched on. **Careful fix** (risky) items have **Show me the change**: Claude prepares the change and its diff is shown; that exact change is used if the item is switched on. **Can't fix in code** items (content, platform, app) have no switch. Press **Fix** or **Just the report, no fixes**.
+5. The rest is automatic. Claude fixes each picked issue in the clone; the hooks allow edits only there. Each change is committed, but deletions and `settings_data.json` edits are reverted. The dashboard waits until theme dev has synced the changed files, re-runs the affected scopes plus `code` (and `speed` if it ran first), compares the designs again, and writes **PDF 2**: `…-2-final-report.pdf`.
+6. Done screen: both PDFs, scores before → after, each fix with its outcome. **Send to GitHub** (after a confirm dialog) pushes only the `qa-fix/...` branch and opens a pull request with `gh`. Without `gh`, it shows the host's "create pull request" page (GitHub, GitLab, Bitbucket). It never merges and never pushes another branch.
 
 ### Report only (no GitHub link)
 
@@ -156,10 +156,10 @@ Steps:
    - Section pixel diff: Shopify `.shopify-section` blocks are aligned in order to the design's top-level frames. Images, video and iframes are masked. Green < 1%, amber < 8%, red ≥ 8%. Section height deltas are reported too.
    - Spec check: texts are matched by content. Tolerances: font family exact, size ±1px, weight ±100, line height ±2px, letter spacing ±0.5px, colour distance > 12. One issue per property/value pair, with CSS selectors.
    - Claude vision review: sections that differ by 1% or more (max 8) get a verdict: match (raw finding dropped), content-only (→ `content`), or specific differences (→ `bug`).
-4. Findings go to `raw/findings/design.jsonl` and into PDF 1 with Design | Store | Diff composites, plus a per-section match table. Design fixes are CSS changes, so they are **risky**: use Preview change to see the diff before approving.
+4. Findings go to `raw/findings/design.jsonl` and into PDF 1 with Design | Store | Diff composites, plus a per-section match table. Design fixes are CSS changes, so they are **risky**: use **Show me the change** to see the diff before approving.
 5. Re-test: pages are captured and compared again. A design issue counts as fixed when its section mismatch drops below 1% or to a quarter of its first-run value. PDF 2 shows the before → after mismatch per section.
 
-Nothing is pushed until someone clicks **Send fixes to GitHub** and confirms. Nothing is ever published on Shopify.
+Nothing is pushed until someone clicks **Send to GitHub** and confirms. Nothing is ever published on Shopify.
 The development theme stays on the store after `theme dev` stops (Shopify CLI default). It is never published.
 
 ## Run

@@ -193,7 +193,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 #zoom { position: fixed; inset: 0; z-index: 80; background: var(--night); display: flex; flex-direction: column; animation: fade .16s ease-out; } .zbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: var(--deep); color: #fff; } .zbar .pct { min-width: 54px; text-align: center; font-weight: 600; } .zbar .hint { margin-left: auto; color: var(--pale); font-size: 15px; } .zwrap { flex: 1; overflow: auto; padding: 14px 16px; text-align: center; cursor: grab; } .zwrap.drag { cursor: grabbing; } .zwrap img { max-width: none; display: inline-block; background: #fff; }
 
 /* ---------- foot ---------- */
-.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; padding: 20px var(--gut); background: var(--bg); color: var(--sub); font-size: 15px; position: relative; z-index: 4; border-top: 1px solid var(--rule); } .foot img { display: block; box-sizing: content-box; background: var(--paper); border-radius: 3px; padding: 8px 12px; } .foot .maker { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; color: inherit; text-decoration: none; } .foot .maker:hover { text-decoration: underline; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 40px; padding: 22px var(--gut); background: var(--bg); color: var(--sub); font-size: 15px; line-height: 1.45; position: relative; z-index: 4; border-top: 1px solid var(--rule); }
+/* the black logo as white lines: inverted, and what was white (the Shopify bag) lets the blue through */
+.foot img { display: block; flex: none; filter: invert(1); mix-blend-mode: screen; } .foot p { flex: 1 1 240px; } .foot .linkish { display: block; }
+.foot .maker { display: flex; gap: 14px; align-items: center; color: inherit; text-decoration: none; } .foot .maker b { display: block; color: var(--fg); font-size: 17px; line-height: 1.3; } .foot .maker svg { flex: none; } .foot .maker:hover b { text-decoration: underline; text-underline-offset: 4px; }
+@media (hover: hover) { .foot .maker { opacity: .3; transition: opacity .2s; } .foot .maker:hover, .foot .maker:focus-visible { opacity: 1; } } /* a touch screen has no hover: always clear there */
 
 /* ---------- motion ---------- */
 @keyframes turn { to { transform: rotate(1turn); } }
@@ -230,7 +234,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   .pcard { grid-template-columns: minmax(0, 1fr); gap: 14px; } .pcard .shot { aspect-ratio: 16 / 9; } .pcard .shot.noimg { display: none; } .pcard .side { grid-column: 1; } .pcard::before { inset: 0 -10px; } .kv { grid-template-columns: 1fr; }
   .barrow { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .barrow .meter { grid-column: 1 / -1; grid-row: 2; }
   .dock { margin-inline: -8px; bottom: 8px; padding: 12px; } .dock .spacer { display: none; } .dock > div { flex: 1 0 100%; } .dock .btn { flex: 1 1 auto; padding-inline: 8px; font-size: 15px; }
-  .pwrow { flex-direction: column; } .loks { gap: 20px; } .modal .box { padding: 24px 20px; } .zbar .hint { display: none; } .foot .maker { margin-left: 0; } .btn.big { padding-inline: 20px; } .question { padding: 18px 14px; }
+  .pwrow { flex-direction: column; } .loks { gap: 20px; } .modal .box { padding: 24px 20px; } .zbar .hint { display: none; } .foot p { flex-basis: 100%; } .btn.big { padding-inline: 20px; } .question { padding: 18px 14px; }
 }
 </style>
 </head>
@@ -248,9 +252,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 </header>
 <div class="board"><canvas id="pen" aria-hidden="true"></canvas><main id="app"></main></div>
   <footer class="foot">
-    <img id="ddLogo" alt="Dynamic Dreamz, Shopify Platinum Partner" width="171" height="26">
+    <img id="ddLogo" alt="Dynamic Dreamz, Shopify Platinum Partner" width="237" height="36">
     <p>Narad is the in-house store checkup agent of Dynamic Dreamz. <button class="linkish" id="meetBtn" type="button">Meet Narad</button></p>
-    <a class="maker" href="https://www.linkedin.com/in/i-am-rinkesh/" target="_blank" rel="noopener noreferrer">Dreamt up by Rinkesh Patel <svg width="15" height="15" viewBox="0 0 16 16" aria-label="LinkedIn" role="img"><rect width="16" height="16" rx="3.5" fill="#0A66C2"/><path d="M4.2 6.4h1.9V12H4.2zM5.15 3.6a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM7.3 6.4h1.8v.8c.3-.5.9-.95 1.9-.95 1.9 0 2.2 1.2 2.2 2.8V12h-1.9V9.4c0-.65 0-1.5-.9-1.5s-1.05.7-1.05 1.45V12H7.3z" fill="#fff"/></svg></a>
+    <a class="maker" href="https://www.linkedin.com/in/i-am-rinkesh/" target="_blank" rel="noopener noreferrer"><span>Dreamt up by <b>Rinkesh Patel</b></span><svg width="34" height="34" viewBox="0 0 16 16" aria-label="LinkedIn" role="img"><rect width="16" height="16" rx="1.4" fill="#fff"/><path d="M4.2 6.4h1.9V12H4.2zM5.15 3.6a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM7.3 6.4h1.8v.8c.3-.5.9-.95 1.9-.95 1.9 0 2.2 1.2 2.2 2.8V12h-1.9V9.4c0-.65 0-1.5-.9-1.5s-1.05.7-1.05 1.45V12H7.3z" fill="#23459F"/></svg></a>
   </footer>
 <div id="toast" role="status" aria-live="polite"></div>
 
