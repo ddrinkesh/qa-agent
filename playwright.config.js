@@ -6,6 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { loadStore, baseUrl } from './scripts/lib/config.js';
 import { newRunId, runDir, authStatePath } from './scripts/lib/state.js';
 import { DEVICE_PRESETS, TOUCH_UA } from './scripts/lib/devices.js';
+import { otherPagesTests } from './scripts/lib/pages.js';
 
 const store = process.env.QA_STORE;
 if (!store) throw new Error('Set QA_STORE=<store> (or use: npm run qa -- --store <store>)');
@@ -25,6 +26,7 @@ const wantBrowsers = (process.env.QA_BROWSERS || cfg.browsers.join(',')).split('
 // run there, so they still run when desktop is unticked. Desktop selected = same as before.
 const PRIMARY = ['desktop', 'laptop', 'tablet', 'mobile'].find((d) => wantDevices.includes(d));
 
+const leaveOut = otherPagesTests(process.env.QA_PAGES); // checkup of some pages only
 const projects = [];
 for (const b of wantBrowsers) {
   for (const d of wantDevices) {
@@ -33,6 +35,7 @@ for (const b of wantBrowsers) {
     const ua = TOUCH_UA[d]?.[b];
     projects.push({
       name: `${d}-${b}`,
+      ...(leaveOut ? { grepInvert: leaveOut } : {}),
       use: { ...BROWSERS[b], ...preset, ...(ua ? { userAgent: ua } : {}), browserName: b },
       metadata: { device: d, browser: b, primary: d === PRIMARY },
     });

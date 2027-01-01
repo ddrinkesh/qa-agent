@@ -1,0 +1,14 @@
+# Created by the QA dashboard on 2027-01-01 from a report-only checkup (no theme code)
+# Review and extend (pages, apps, markets, figma_url). Secrets go in .env, never here.
+name: selmi-swiss-natur-xk1anibm
+access: admin
+domain: selmi-swiss-natur-xk1anibm.myshopify.com
+theme_type: dawn
+# preview_theme_id is set per session: the Shopify CLI development theme
+password_env: SELMI_SWISS_NATUR_XK1ANIBM_STOREFRONT_PASSWORD   # only if the storefront is password protected
+token_env: SELMI_SWISS_NATUR_XK1ANIBM_THEME_TOKEN              # optional Theme Access token; else the shopify CLI login is used
+apps: []
+checkout_mode: reach_only
+dev_store: false
+budgets: default
+devices: [mobile, desktop]

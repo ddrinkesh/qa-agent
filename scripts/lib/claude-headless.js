@@ -51,9 +51,10 @@ export function extractJson(text) {
  * @param {object} [o.mcp]    MCP servers for this call only, by name; no other server is loaded then
  * @param {'default'|'acceptEdits'} [o.permissionMode]
  * @param {(e:{kind:'tool'|'text', text:string})=>void} [o.onEvent]
+ * @param {(servers:{name:string,status:string}[])=>string|void} [o.onServers]  MCP servers as Claude found them; a returned text ends the call with that error
  * @param {AbortSignal} [o.signal]
  */
-export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = 'default', onEvent = () => {}, timeoutMs = 20 * 60_000, signal, env = {} } = {}) {
+export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = 'default', onEvent = () => {}, onServers, timeoutMs = 20 * 60_000, signal, env = {} } = {}) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permissionMode, '--allowedTools', allowedTools.join(','), '--disallowedTools', 'Bash,WebFetch,WebSearch,Agent,Task,NotebookEdit'];
   if (tools !== undefined) args.push('--tools', tools);
   if (mcp) {
@@ -68,6 +69,7 @@ export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = '
     let buf = '';
     let stderr = '';
     let result = null;
+    let refused = '';
     const timer = setTimeout(() => killTree(child), timeoutMs);
     const abort = () => killTree(child);
     signal?.addEventListener('abort', abort, { once: true });
@@ -84,7 +86,10 @@ export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = '
         } catch {
           continue;
         }
-        if (ev.type === 'assistant') {
+        if (ev.type === 'system' && ev.subtype === 'init' && onServers) {
+          refused = onServers(ev.mcp_servers || []) || '';
+          if (refused) killTree(child);
+        } else if (ev.type === 'assistant') {
           for (const c of ev.message?.content || []) {
             if (c.type === 'tool_use') onEvent({ kind: 'tool', text: describeTool(c.name, c.input) });
             else if (c.type === 'text' && c.text?.trim()) onEvent({ kind: 'text', text: short(redact(c.text.trim().split('\n')[0]), 140) });
@@ -104,6 +109,7 @@ export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = '
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
       if (signal?.aborted) return reject(new Error('stopped'));
+      if (refused) return reject(new Error(refused));
       if (!result) return reject(new Error(`claude exited ${code} without a result. ${redact(stderr).split('\n').slice(-3).join(' ')}`));
       if (result.is_error) return reject(new Error(`claude error: ${redact(String(result.result || result.subtype)).slice(0, 300)}`));
       resolve({ text: result.result || '', cost: result.total_cost_usd ?? null, turns: result.num_turns ?? null });

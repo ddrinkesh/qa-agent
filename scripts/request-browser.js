@@ -8,6 +8,7 @@
 // Every step goes to <run>/raw/requests/<id>.jsonl, blocked and sent writes to <run>/raw/writes.jsonl.
 //
 //   node scripts/request-browser.js --store <store> --run-dir <dir> --id r1 --devices mobile,desktop
+import { withKey } from './lib/store-key.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -131,7 +132,7 @@ export class StoreBrowser {
       this.event(`BLOCKED BY QA (not a store problem): ${method} ${url.split(/[?#]/)[0].slice(0, 120)}: ${d.why}`);
       return nav ? route.fulfill({ status: 204 }) : route.abort('blockedbyclient');
     }
-    return route.continue();
+    return route.continue(withKey(req, this.cfg));
   }
 
   async settle() {

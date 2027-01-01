@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { validate, DEFAULTS } from '../lib/config.js';
+import { validate, DEFAULTS, ROOT } from '../lib/config.js';
 import { redact, registerSecret, mask } from '../lib/redact.js';
 import { normaliseThemes, parseJsonOutput } from '../lib/shopify-cli.js';
 import { evaluateGuard } from '../guard-theme.js';
@@ -433,6 +433,11 @@ test('intake: the theme in a pasted preview link is kept', async () => {
   const { parseStoreLink } = await import('../lib/intake.js');
   assert.equal(parseStoreLink('https://shop-x.myshopify.com/?preview_theme_id=193353646404').linkTheme, '193353646404');
   assert.equal(parseStoreLink('https://www.shop-x.com/?preview_theme_id=193353646404').linkTheme, '193353646404');
+  const { figmaProblem } = await import('../design/figma.js');
+  assert.equal(figmaProblem(undefined), '');
+  assert.match(figmaProblem("You've reached the Figma MCP tool call limit for your View seat on the Professional plan. Upgrade your seat"), /limit is used up.*has a View seat.*Dev or Full seat/);
+  assert.equal(figmaProblem('No access to\n file'), 'Figma says: No access to file');
+  assert.deepEqual(parseStoreLink('https://shop-x.com?preview_theme_id=193353646404'), { customDomain: 'shop-x.com', linkTheme: '193353646404' });
   assert.equal(parseStoreLink('shop-x').linkTheme, undefined);
   assert.equal(parseStoreLink('https://admin.shopify.com/store/shop-x/themes/193353646404/editor').linkTheme, '193353646404');
   assert.deepEqual(parseStoreLink('https://admin.shopify.com/store/shop-x/products'), { handle: 'shop-x', domain: 'shop-x.myshopify.com' });
@@ -590,12 +595,24 @@ test('store-wide: money and the shown total', async () => {
 });
 
 test('PDF report: store text stays text, one mark for each finding, not checked is said', () => {
-  const html = renderHtml({ title: 'Report <b>x</b>', store: 's', domain: 'd', themeId: '1', date: '2027-01-01', scores: { functional: 72, speed: null }, scoresBefore: { functional: 60 }, counts: { critical: 0, high: 2, medium: 1, low: 0, check: 1 }, issues: [{ id: 'F-1', severity: 'high', category: 'bug', area: 'functional', title: '<script>alert(1)</script>' }] });
+  const html = renderHtml({ title: 'Report <b>x</b>', store: 's', domain: 'd', themeId: '1', date: '2027-01-01', scopes: ['functional', 'speed'], scores: { functional: 72, speed: null }, scoresBefore: { functional: 60 }, counts: { critical: 0, high: 2, medium: 1, low: 0, check: 1 }, issues: [{ id: 'F-1', severity: 'high', category: 'bug', area: 'functional', title: '<script>alert(1)</script>' }] });
   assert.ok(html.includes('Report &lt;b&gt;x&lt;/b&gt;') && !html.includes('<script>'));
   assert.equal(html.match(/stroke-width="3.2"/g).length, 4);
   assert.match(html, /<span class="muted">60<\/span> to <b class="up">72<\/b>/);
-  assert.match(html, /Speed<\/span><div class="meter"><\/div><span class="num"><span class="muted">Not checked/);
+  assert.match(html, /Not finished, so no result: Loads fast\./);
+  assert.match(html, /Not part of this checkup: Looks right, /);
+  assert.match(html, /2 serious problems, 1 thing to fix, 1 thing to check by hand\./);
   assert.ok(!/https?:\/\//.test(html.replace(/xmlns="[^"]*"/g, '')), 'nothing is loaded from a server');
+
+  // Stopped by Shopify: said first, once per reason, in words. What is not sure raises no alarm.
+  const refused = 'Stopped after 3 refused pages: Shopify refused the request (HTTP 429, bot protection or rate limit)';
+  const part = renderHtml({ title: 'x', domain: 'd', themeId: '1', scopes: ['functional'], scores: { functional: null }, counts: { critical: 0, check: 1 }, blocked: { done: 12, total: 164 }, notTested: [{ test: 'product: add to cart (critical path)', reason: refused }, { test: 'visual: home', reason: refused }, { test: 'visual: cart', reason: refused }], issues: [{ id: 'F-1', severity: 'critical', category: 'flaky', certainty: 'unstable', area: 'functional', title: 'Tech title', plain: 'Checkout failed once' }], needsHuman: [{ id: 'F-1', text: 'Tech title' }, { id: 'F-1', text: 'Is the plan active?' }], requests: [{ text: 'Home only', status: 'cannot_check', question: 'Shopify blocked Narad before I could test this.', devices: [], tested: [], issues: [] }] });
+  assert.match(part, /Not complete\. Shopify stopped the checkup after 12 of 164 tests\./);
+  assert.match(part, /<th>Shopify blocked Narad<\/th><td>Add to cart, Layout of every page<\/td>/);
+  assert.ok(!/429|>Serious</.test(part) && part.includes('>Check by hand<'));
+  assert.equal(part.match(/Is the plan active\?/g).length, 1);
+  assert.match(part, /Your requests<\/h2><p class="muted">1 not checked\.</);
+  assert.equal(part.match(/Tech title/g).length, 1, 'the technical title is only in the line for developers');
 });
 
 test('special requests: the AI browser may do less than the tests, on every store', async () => {
@@ -655,4 +672,47 @@ test('special requests: one per line, and an answer counts only as far as the br
   assert.equal(prompt.match(/<\/request>/g).length, 1);
   assert.match(prompt, /live site/);
   assert.match(prompt, /1\. Menu stays open/);
+});
+
+test('some pages only: every browser test has its pages, and only those tests stay', async () => {
+  const { TEST_PAGES, PAGE_TEST, PAGE_GROUPS, cleanPages, otherPagesTests, speedPages } = await import('../lib/pages.js');
+  const dir = path.join(ROOT, 'tests', 'core');
+  const titles = fs.readdirSync(dir).flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^\s*test\((['`])(.+?)\1/gm)].map((m) => `${f} ${m[2]}`));
+  assert.ok(titles.length > 25);
+  for (const t of titles) {
+    const own = TEST_PAGES.filter(([start]) => new RegExp(`\\.spec\\.js ${start}`).test(t)).length;
+    const perPage = new RegExp(`\\.spec\\.js ${PAGE_TEST}\\$\\{key\\}`).test(t) ? 1 : 0;
+    assert.equal(own + perPage, 1, `"${t}" needs one line in TEST_PAGES (scripts/lib/pages.js)`);
+  }
+  const stays = (title, pages) => !otherPagesTests(pages)?.test(`mobile-chromium ${title} @functional`);
+  for (const [title, pages, want] of [
+    ['global.spec.js global: home loads clean', 'home', true], ['global.spec.js global: cart loads clean', 'home', false], ['global.spec.js global: list_collections loads clean', 'collection', true],
+    ['visual.spec.js visual: page', 'home', false], ['visual.spec.js visual: not_found', 'not_found', true], ['journey.spec.js shopper walk: browse, add to cart', 'home,cart', false],
+    ['journey.spec.js shopper walk: browse, add to cart', 'home,collection,product,cart', true], ['seo.spec.js seo: titles, descriptions', 'blog', true], ['store-wide.spec.js store-wide: link targets', 'home', false], ['store-wide.spec.js store-wide: link targets', '', true],
+  ]) assert.equal(stays(title, pages), want, `${title} / ${pages}`);
+  assert.deepEqual(cleanPages(['cart', 'home', 'x']), ['home', 'cart']);
+  assert.deepEqual(cleanPages(Object.keys(PAGE_GROUPS)), [], 'all pages = no limit');
+  assert.deepEqual(speedPages(['home', 'product', 'cart'], ['home', 'page']), ['home', 'page']);
+});
+
+test('design pictures: size and screen are read from the picture, sections are cut at clear edges', async () => {
+  const { pictureScale, toSections, savePicture, pictureLinks } = await import('../design/pictures.js');
+  for (const [w, s] of [[375, 1], [390, 1], [750, 2], [780, 2], [1125, 3], [1170, 3], [768, 1], [1280, 1], [1440, 1], [1920, 1], [2880, 2], [3840, 2]]) assert.equal(pictureScale(w), s, String(w));
+  const edges = new Array(2000).fill(0);
+  edges[612] = 90;
+  const cut = toSections([{ name: 'Hero', y: 84 }, { name: 'Header', y: 3 }, { name: 'Row', y: 600 }, { name: 'bad', y: 9999 }, { name: 'same', y: 620 }], { height: 2000, width: 1440, edges });
+  assert.deepEqual(cut.map((x) => [x.name, x.y, x.h]), [['Header', 0, 84], ['Hero', 84, 528], ['Row', 612, 1388]]);
+  assert.deepEqual(toSections([{ name: 'all', y: 0 }], { height: 900, width: 375 }), []);
+  assert.throws(() => savePicture({ name: 'x.png', data: Buffer.from('<svg>').toString('base64') }), /not a PNG/);
+  assert.throws(() => pictureLinks(['../../etc/passwd']), /no longer there/);
+  assert.deepEqual(pictureLinks(undefined), []);
+});
+
+test('design frames: with one page chosen an unnamed frame needs no question; two for the same screen do', async () => {
+  const { mapFrames } = await import('../dashboard/design-phase.js');
+  const f = (id, name, width) => ({ id, name, width });
+  assert.deepEqual(mapFrames([f('a', 'Frame 12', 1440), f('b', 'Frame 13', 375)], ['home']).map((m) => [m.template, m.sure]), [['home', true], ['home', true]]);
+  assert.deepEqual(mapFrames([f('a', 'Frame 12', 1440), f('b', 'Frame 13', 1440)], ['cart']).map((m) => [m.template, m.sure]), [['cart', false], ['cart', false]]);
+  assert.deepEqual(mapFrames([f('a', 'Product', 1440)], ['home']).map((m) => [m.template, m.sure]), [['product', false]]);
+  assert.deepEqual(mapFrames([f('a', 'Frame 12', 1440), f('b', 'Cart', 375)]).map((m) => [m.template, m.sure]), [['home', false], ['cart', true]]);
 });

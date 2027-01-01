@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { redact } from './lib/redact.js';
+import { isUncertain } from './lib/findings.js';
+import { AREA_NAMES, testName, whyNot } from './dashboard/plain.js';
 
 const esc = (s) =>
   redact(String(s ?? ''))
@@ -19,7 +21,16 @@ const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').sli
 const C = { blue: '#23459F', ground: '#DEE4EE', tint: '#ECEFEC', ink: '#14244F', muted: '#465782', line: '#C6CEDD', edge: '#7080A8', ok: '#0A6449', amber: '#7C5000', amberMark: '#C88A14', red: '#B01C38', grey: '#465782' };
 const SEV_COLOR = { critical: C.red, high: C.red, medium: C.amber, low: C.grey };
 const AREAS = ['functional', 'design', 'ux', 'a11y', 'seo', 'speed', 'code', 'security'];
-const AREA_LABEL = { functional: 'Functional', design: 'Design', ux: 'UX', a11y: 'A11y', seo: 'SEO', speed: 'Speed', code: 'Code', security: 'Security' };
+// The same words as on the dashboard. The exact severity stays in the line for developers.
+const SEV_WORD = { critical: 'Serious', high: 'Serious', medium: 'Should fix', low: 'Small' };
+/** [word, colour]. Seen once or not sure = a person has to look first: no alarm word. */
+const verdict = (f) => (isUncertain(f) ? ['Check by hand', C.blue] : [SEV_WORD[f.severity] || 'Small', SEV_COLOR[f.severity] || SEV_COLOR.low]);
+const badge = (f) => { const [word, color] = verdict(f); return `<b style="color:${color}">${word}</b>`; };
+const STEP = { playwright: 'Store pages in the browser', static: 'Theme code', discover: 'Finding pages to test', speed: 'Page speed' };
+const SCREEN = { mobile: 'phone', tablet: 'tablet', laptop: 'laptop', desktop: 'big screen' };
+const screens = (list) => [...new Set((list || []).map((d) => SCREEN[String(d).split('-')[0]] || d))].join(', ');
+const pageName = (p) => (p === '/' ? 'Home page' : /^\/products\//.test(p) ? 'Product page' : /^\/collections\/?$/.test(p) ? 'All collections' : /^\/collections\//.test(p) ? 'Collection page' : /^\/cart/.test(p) ? 'Cart' : /^\/search/.test(p) ? 'Search page' : /^\/pages\//.test(p) ? 'Content page' : p);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // Only raster screenshots are embedded: an svg/html path could carry script or markup.
 const IMG_EXT = new Set(['png', 'jpg', 'jpeg', 'webp']);
@@ -93,47 +104,52 @@ function diff(text, max = 160) {
   return `<pre class="diff">${shown.join('\n')}</pre>`;
 }
 
-const CERTAIN = { confirmed: 'Seen again when the check was repeated', unstable: 'Seen once, not when repeated', once: 'Could not be repeated: check by hand', 'not-found': 'The control was not found. It may exist under another name: check by hand' };
+const CERTAIN = { confirmed: 'Seen again when the check was repeated.', unstable: 'Seen once, not when repeated. Please look by hand.', once: 'Could not be repeated. Please look by hand.', 'not-found': 'It may be there under an unusual name. Please look by hand.' };
+const rowsHtml = (rows) => `<table class="kv">${rows.filter(Boolean).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`;
+const steps = (list) => `<ol>${[].concat(list).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
 
-function issueCard(f) {
-  const where = [f.pages?.length ? f.pages.slice(0, 5).join(', ') : null, f.devices?.length ? f.devices.join(', ') : null].filter(Boolean).join(' · ');
-  const rows = [
-    where && ['Page + device', esc(where)],
-    f.steps?.length && ['Steps', esc([].concat(f.steps).join(' → '))],
-    (f.expected || f.actual) && ['Expected vs actual', `${esc(f.expected ?? '—')} <b>vs</b> ${esc(f.actual ?? '—')}`],
-    CERTAIN[f.certainty] && ['How sure', esc(CERTAIN[f.certainty])],
-    ['Cause', esc(f.cause || (f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : 'unknown'))],
-    f.evidence && ['Evidence', `<code>${esc(String(f.evidence).slice(0, 420))}</code>`],
-    f.wcag && ['WCAG', esc(f.wcag)],
-    f.fix && ['Suggested fix', esc(f.fix)],
-    f.occurrences > 1 && ['Occurrences', esc(f.occurrences)],
-  ].filter(Boolean);
-  const visual = img(f.screenshotAbs) || code(f.excerpt);
-  return `<section class="issue">
-    <div class="issue-head"><b style="color:${SEV_COLOR[f.severity] || SEV_COLOR.low}">${esc(cap(f.severity))}</b><span>${esc(f.category)}</span>${f.fix_type && f.fix_type !== 'none' ? `<span>${esc(f.fix_type)} fix</span>` : ''}<span class="id">${esc(f.id)}</span></div>
-    <h3>${esc(f.title)}</h3>
-    <table class="kv">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
-    ${visual ? `<div class="visual">${visual}</div>` : ''}
-  </section>`;
+/** Width / height of a PNG. A wide picture (design next to the store, big screen) goes under the text, others beside it. */
+function shape(file) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    const b = Buffer.alloc(24);
+    fs.readSync(fd, b, 0, 24, 0);
+    fs.closeSync(fd);
+    return b.toString('ascii', 1, 4) === 'PNG' ? b.readUInt32BE(16) / b.readUInt32BE(20) : 2;
+  } catch {
+    return 2;
+  }
+}
+const withPicture = (text, file) => {
+  const pic = img(file);
+  if (!pic) return text;
+  const ratio = shape(file);
+  return ratio > 1.6 ? `${text}<div class="visual">${pic}</div>` : `<div class="beside${ratio < 0.9 ? ' tall' : ''}"><div>${text}</div>${pic}</div>`;
+};
+
+function issueCard(f, questions = []) {
+  const where = [[...new Set((f.pages || []).slice(0, 4).map(pageName))].join(', '), screens(f.devices)].filter(Boolean).join(' · ');
+  const title = f.plain || f.title;
+  const text = `<div class="issue-head">${badge(f)}<span>${esc(where)}</span></div>
+    <h3>${esc(title)}</h3>${f.impact ? `<p>${esc(f.impact)}</p>` : ''}
+    ${rowsHtml([
+      f.steps?.length && ['How to see it', steps(f.steps)],
+      f.expected && ['Should be', esc(f.expected)],
+      f.actual && ['Is now', esc(f.actual)],
+      f.fix && ['How to fix it', esc(f.fix)],
+      questions.length && ['Question for you', questions.map(esc).join('<br>')],
+      f.certainty && f.certainty !== 'confirmed' && CERTAIN[f.certainty] && ['How sure', esc(CERTAIN[f.certainty])],
+    ])}
+    <div class="dev"><b>${esc(f.id)}</b> ${esc([f.severity, f.category, f.area, f.fix_type && f.fix_type !== 'none' ? `${f.fix_type} fix` : '', f.occurrences > 1 ? `seen ${f.occurrences} times` : '', f.wcag && `WCAG ${f.wcag}`].filter(Boolean).join(', '))}${f.pages?.length ? ` · ${esc(f.pages.slice(0, 5).join(', '))}` : ''}${f.cause && f.cause !== 'unknown' ? ` · ${esc(f.cause)}` : ''}${title !== f.title ? `<br>${esc(f.title)}` : ''}${f.evidence ? `<br>${esc(String(f.evidence).slice(0, 420))}` : ''}</div>`;
+  return `<section class="issue">${withPicture(text, f.screenshotAbs)}${f.screenshotAbs ? '' : code(f.excerpt)}</section>`;
 }
 
-function requestCard(r, i) {
-  const [word, color] = { works: [r.after ? 'Works after the fix' : 'Works', C.ok], problem: [r.after ? 'Problem still there or new' : 'Problem found', C.red] }[(r.after || r).status] || ['Could not be checked', C.amber];
-  const rows = [
-    r.summary && ['What happened', esc(r.summary)],
-    r.tested.length && ['How it was tested', esc(r.tested.join(' → '))],
-    r.devices.length && ['Screens', esc(r.devices.join(', '))],
-    r.question && ['Why not checked', esc(r.question)],
-    r.issues.length && ['Issue', esc(r.issues.join(', '))],
-    r.after?.summary && ['After the fix', esc(r.after.summary)],
-  ].filter(Boolean);
-  const shot = img(r.screenshotAbs);
-  return `<section class="issue">
-    <div class="issue-head"><b style="color:${color}">${word}</b><span class="id">Request ${i + 1}</span></div>
-    <h3>${esc(r.text)}</h3>
-    <table class="kv">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
-    ${shot ? `<div class="visual small">${shot}</div>` : ''}
-  </section>`;
+function requestCard(r) {
+  const [word, color] = { works: [r.after ? 'Works after the fix' : 'Works', C.ok], problem: [r.after ? 'Problem still there or new' : 'Problem', C.red] }[(r.after || r).status] || ['Not checked', C.amber];
+  const answer = [r.after?.summary || r.summary, r.question].filter(Boolean).join(' ');
+  const text = `<h3>${esc(r.text)}</h3>${answer ? `<p>${esc(answer)}</p>` : ''}${r.after?.summary && r.summary ? `<p class="muted">Before the fix: ${esc(r.summary)}</p>` : ''}
+    ${r.tested?.length ? `<div class="dev">Tested on ${esc(screens(r.devices))}: ${esc(r.tested.join(' → '))}${r.issues?.length ? ` · ${esc(r.issues.join(', '))}` : ''}</div>` : r.issues?.length ? `<div class="dev">${esc(r.issues.join(', '))}</div>` : ''}`;
+  return `<section class="ask"><b style="color:${color}">${word}</b><div>${withPicture(text, r.screenshotAbs)}</div></section>`;
 }
 
 function fixCard(x) {
@@ -157,87 +173,165 @@ const CSS = `
 h1{font-size:27px;line-height:1.1;font-weight:700;letter-spacing:-.02em;text-wrap:balance} h2{font-size:16px;font-weight:600;line-height:1.25;margin:26px 0 9px;page-break-after:avoid} h3{font-size:13.5px;font-weight:600;line-height:1.3;margin:2px 0 7px}
 b{font-weight:600} .muted{color:${C.muted}} .up{color:${C.ok}} .down{color:${C.red}} ul{padding:0 0 0 16px} li+li{margin-top:3px} .gap{height:12px}
 .brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px} .brandbar .logo{height:28px;width:auto;display:block} .brandbar .by{text-align:right;color:${C.muted};font-size:10px;line-height:1.35} .brandbar .by b{color:${C.blue};font-size:13px;font-weight:700}
-.cover{background:${C.blue};color:#fff;border-radius:3px;position:relative;height:196px;overflow:hidden} .cover .narad{position:absolute;right:26px;top:12px;width:236px} .cover .in{position:absolute;left:24px;right:280px;top:26px} .cover .in .muted{margin-top:7px;color:#CED9F2} .scale{position:absolute;left:24px;bottom:0;width:400px;height:18px}
-.meta-grid{display:grid;grid-template-columns:110px 1fr;margin-top:14px} .meta-grid>*{border-top:1px solid ${C.line};padding:4px 0} .meta-grid>:nth-child(-n+2){border-top:0} .meta-grid b{color:${C.muted}}
-.banner{background:${C.tint};border-radius:3px;padding:8px 12px;margin:12px 0 0}
+.cover{background:${C.blue};color:#fff;border-radius:3px;position:relative;min-height:158px;overflow:hidden;padding:26px 24px 30px} .cover.part{background:${C.amber};min-height:0;padding:22px 24px} .cover .narad{position:absolute;right:26px;top:8px;width:200px} .cover .in{max-width:440px} .cover p{margin-top:9px;font-size:14px;line-height:1.4} .cover .sub{font-size:11px;color:#CED9F2} .cover.part .sub{color:#fff} .scale{position:absolute;left:24px;bottom:0;width:400px;height:18px}
+.facts{display:grid;grid-template-columns:1.2fr 1.3fr 1fr .7fr 1.4fr;gap:0 18px;margin-top:12px} .facts b{display:block;color:${C.muted}}
+.head{break-after:avoid;break-inside:avoid;margin:22px 0 8px} .head h2{margin:0} .notes li{margin-top:3px}
+.top{list-style:none;padding:0} .top li{display:grid;grid-template-columns:96px 1fr 130px;gap:12px;border-top:1px solid ${C.line};padding:5px 0;margin:0;break-inside:avoid} .top b{font-weight:700}
+.ask{display:grid;grid-template-columns:96px 1fr;gap:12px;border-top:1px solid ${C.edge};padding:9px 0 11px;break-inside:avoid} .ask>b{font-weight:700} .ask h3{margin:0 0 2px}
+.beside{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:start} .beside .shot{max-width:235px;max-height:235px} .beside.tall .shot{max-width:150px;max-height:270px} .dev{margin-top:7px;color:${C.muted};font-size:9.5px;line-height:1.45;word-break:break-word} table.kv ol{padding-left:15px} table.kv li+li{margin-top:0}
 .score{display:grid;grid-template-columns:110px 1fr 92px;gap:14px;align-items:center;border-top:1px solid ${C.line};padding:5px 0;font-weight:600} .meter{height:7px;background:${C.ground};position:relative} .meter i{position:absolute;left:0;top:0;bottom:0} .meter u{position:absolute;top:-3px;bottom:-3px;width:2px;background:${C.ink}} .num{text-align:right} .num .muted{font-weight:500}
 .counts{display:flex;flex-wrap:wrap;gap:4px 30px;margin:16px 0 8px;font-weight:600} .counts b{font-size:22px;line-height:1;font-weight:700;margin-right:6px}
 table.list{width:100%;border-collapse:collapse;font-size:10px} table.list th,table.list td{border-bottom:1px solid ${C.line};padding:5px 8px 5px 0;text-align:left;vertical-align:top} table.list th{color:${C.muted};font-weight:600} tr{page-break-inside:avoid} table.list tr:first-child{page-break-after:avoid}
 .issue{border-top:1px solid ${C.edge};padding:12px 0 16px;page-break-inside:avoid}
 .issue-head{display:flex;gap:16px;align-items:baseline;color:${C.muted}} .issue-head b{font-weight:700} .id{margin-left:auto;font-weight:600}
-table.kv{border-collapse:collapse;width:100%} table.kv th{width:120px;text-align:left;color:${C.muted};font-weight:600;padding:2px 8px 2px 0;vertical-align:top} table.kv td{padding:2px 0;word-break:break-word}
+table.kv{border-collapse:collapse;width:100%} table.kv th{width:104px;text-align:left;color:${C.muted};font-weight:600;padding:2px 8px 2px 0;vertical-align:top} table.kv td{padding:2px 0;word-break:break-word}
 code{font:9.5px/1.4 ui-monospace,Menlo,Consolas,monospace;background:${C.tint};border-radius:2px;padding:1px 4px}
-.visual{margin-top:9px} .visual.small .shot{max-height:260px} .shot{max-width:100%;max-height:420px;border:1px solid ${C.edge};border-radius:3px;display:block}
+.visual{margin-top:9px} .shot{max-width:100%;max-height:235px;border:1px solid ${C.edge};border-radius:3px;display:block}
 pre.code,pre.diff{font:9px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#10245C;color:#D9E2F8;border-radius:3px;padding:9px 11px;white-space:pre-wrap;word-break:break-all;margin:9px 0 0}
 pre.code i{display:inline-block;width:34px;color:#93A9DF;font-style:normal} pre.code .hl{background:#2B4A9E;display:inline-block;width:100%}
 pre.diff .add{color:#7FE0B8} pre.diff .del{color:#FFA3B1} pre.diff .hunk{color:#FFD58A} pre.diff .meta{color:#A9BCEB}
 .ba{display:flex;gap:12px;margin-top:9px} .ba.stack{flex-direction:column} .ba figure{flex:1} .ba img{max-width:100%;max-height:320px;border:1px solid ${C.edge};border-radius:3px} .ba figcaption{font-weight:600;margin-top:4px} .noshot{height:80px;background:${C.tint};border-radius:3px;display:flex;align-items:center;justify-content:center;color:${C.muted}}
 `;
 
+/** The result in one sentence. Not complete comes first: nothing else on the page may hide it. */
+function headline(m, c) {
+  if (m.blocked) return `Not complete. Shopify stopped the checkup after ${m.blocked.done} of ${m.blocked.total} tests.`;
+  const serious = (c.critical || 0) + (c.high || 0);
+  const rest = [c.medium && `${plural(c.medium, 'thing')} to fix`, c.low && plural(c.low, 'small thing'), c.check && `${plural(c.check, 'thing')} to check by hand`].filter(Boolean).join(', ');
+  const left = m.fixes?.length ? ' left' : '';
+  if (serious) return `${plural(serious, 'serious problem')}${left}${rest ? `, ${rest}` : ''}.`;
+  return rest ? `No serious problems${left}. ${rest[0].toUpperCase()}${rest.slice(1)}.` : m.notTested?.length ? 'No problems in what was checked. Some checks did not run.' : 'No problems found.';
+}
+
+/** Tests that did not run, by reason: [reason, [names]]. */
+function notChecked(m) {
+  const by = new Map();
+  const add = (why, name) => by.set(why, (by.get(why) || new Set()).add(name));
+  for (const n of m.notTested || []) if (!n.request) add(whyNot(n.reason), testName(n.test));
+  // "Skipped" in the test log: one device is enough for some tests, and refusals are in the list above.
+  for (const s of m.skipped || []) {
+    const [, test, reason] = /^(.*?) — (?:Not tested\. )?(.*)$/.exec(s) || [null, s, ''];
+    if (!/largest selected device|HTTP 4(29|30)|dev stores with checkout_mode/.test(reason)) add(reason || 'Skipped', testName(test));
+  }
+  return [...by].map(([why, names]) => [why, [...names]]);
+}
+
 export function renderHtml(m) {
   const counts = m.counts || {};
   const L = [];
-  L.push(`<div class="brandbar">${logo()}<div class="by"><b>Narad</b> Shopify QA<br>Teeno lok ki khabar. Desktop, tablet, mobile.</div></div><div class="cover">${narad()}${scale(counts)}<div class="in"><h1>${esc(m.title)}</h1><div class="muted">${esc(m.subtitle || '')}</div></div></div>
-    <div class="meta-grid">
-      <b>Store</b><span>${esc(m.store)} (${esc(m.domain)})</span>
-      <b>Theme tested</b><span>${esc(m.themeId)}${m.themeName ? ` “${esc(m.themeName)}”` : ''} — ${m.reportOnly ? `${m.live ? 'live' : 'preview'} theme, only looked at` : 'Shopify CLI development theme'}</span>
-      ${m.repo ? `<b>Repository</b><span>${esc(m.repo)}${m.baseRef ? ` @ ${esc(m.baseRef)}` : ''}</span>` : ''}
-      ${m.branch ? `<b>Fix branch</b><span><code>${esc(m.branch)}</code> (local, not pushed)</span>` : ''}
-      ${m.repo ? `<b>Commit</b><span>${esc(m.commit || 'n/a')}</span>` : ''}
-      <b>Date</b><span>${esc(m.date)}</span>
-      <b>Scopes</b><span>${esc((m.scopes || []).join(', '))} · devices ${esc((m.devices || []).join(', '))}</span>
+  const head = (title, intro = '') => L.push(`<div class="head"><h2>${title}</h2>${intro ? `<p class="muted">${intro}</p>` : ''}</div>`);
+  const host = m.host || m.domain;
+  L.push(`<div class="brandbar">${logo()}<div class="by"><b>Narad</b> Shopify QA<br>Teeno lok ki khabar. Desktop, tablet, mobile.</div></div>
+    <div class="cover${m.blocked ? ' part' : ''}">${m.blocked ? '' : narad() + scale(counts)}<div class="in"><h1>${esc(m.title)}</h1><p>${esc(headline(m, counts))}</p>${m.subtitle ? `<p class="sub">${esc(m.subtitle)}</p>` : ''}</div></div>
+    <div class="facts">
+      <div><b>Store</b>${esc(host)}</div>
+      <div><b>Theme</b>${esc(m.themeName || m.themeId)}${m.reportOnly ? (m.live ? ' (live)' : ' (preview)') : ''}</div>
+      <div><b>Pages</b>${esc(m.pages?.length ? `Only: ${m.pages.join(', ')}` : 'All')}</div>
+      <div><b>Date</b>${esc(String(m.date || '').slice(0, 10))}</div>
+      <div><b>Screens</b>${esc(screens(m.devices)) || '—'}</div>
     </div>`);
-  if (m.notes?.length) L.push(m.notes.map((n) => `<div class="banner">${esc(n)}</div>`).join(''));
+
+  // What is sure comes first, each part still from serious to small.
+  const single = (m.issues || []).filter((f) => !f.grouped);
+  const detailed = [...single.filter((f) => !isUncertain(f)), ...single.filter(isUncertain)];
+  const grouped = m.groups || [];
+  const ids = new Set(detailed.map((f) => f.id));
+  // An issue that needs a person has its own card: only real questions are left, next to their issue.
+  const titles = new Set((m.issues || []).map((f) => f.title));
+  const asked = (m.needsHuman || []).filter((n) => !titles.has(n.text));
+  const security = (n) => /^security note/i.test(n.text); // about text found in the store: for developers
+  const questions = asked.filter((n) => !security(n));
+
+  const scored = AREAS.filter((a) => typeof m.scores?.[a] === 'number');
+  if (scored.length) {
+    head('Results', 'Out of 100.');
+    L.push(`<div class="scores">${scored.map((a) => scoreRow(AREA_NAMES[a], m.scores[a], m.scoresBefore?.[a])).join('')}</div>`);
+  }
+  const names = (list) => list.map((a) => AREA_NAMES[a]).join(', ');
+  const missing = AREAS.filter((a) => !scored.includes(a));
+  const unfinished = missing.filter((a) => m.scopes?.includes(a));
+  const unpicked = missing.filter((a) => !unfinished.includes(a));
+  const notes = [
+    ...(unfinished.length ? [`Not finished, so no result: ${names(unfinished)}.`] : []),
+    ...(unpicked.length ? [`Not part of this checkup: ${names(unpicked)}.`] : []),
+    ...(m.notes || []).filter((n) => !/^Engine step /.test(n)), // listed under "Not checked"
+  ];
+  if (notes.length) {
+    head('Good to know');
+    L.push(`<ul class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`);
+  }
+  // The same problem in several files is one line here; each has its own card below.
+  const lines = new Map();
+  for (const f of detailed) {
+    const k = `${verdict(f)[0]}|${f.plain || f.title}`;
+    lines.set(k, [...(lines.get(k) || []), f]);
+  }
+  if (detailed.length > 1) {
+    const list = [...lines.values()];
+    const shown = list.slice(0, 10);
+    const more = detailed.length - shown.flat().length;
+    const where = (same) => [...new Set(same.flatMap((f) => f.pages || []).map(pageName))].slice(0, 2).join(', ');
+    head('The list');
+    L.push(`<ol class="top">${shown.map((same) => `<li>${badge(same[0])}<span>${esc(same[0].plain || same[0].title)}${same.length > 1 ? ` (${same.length} times)` : ''}</span><span class="muted">${esc(where(same))}</span></li>`).join('')}</ol>${more ? `<p class="muted">and ${more} more, all described below.</p>` : ''}`);
+  }
 
   if (m.requests?.length) {
     const works = m.requests.filter((r) => (r.after || r).status === 'works').length;
-    L.push(`<h2>Your requests (${m.requests.length})</h2><div class="muted">Tested on request, on top of the standard checks. ${works} of ${m.requests.length} work.</div><div class="gap"></div>`);
-    m.requests.forEach((r, i) => L.push(requestCard(r, i)));
+    const open = m.requests.filter((r) => !['works', 'problem'].includes((r.after || r).status)).length;
+    const bad = m.requests.length - works - open;
+    head('Your requests', `${[works && `${works} ${works === 1 ? 'works' : 'work'}`, bad && `${bad} with problems`, open && `${open} not checked`].filter(Boolean).join(', ')}.`);
+    m.requests.forEach((r) => L.push(requestCard(r)));
   }
-
-  L.push('<h2>Scores</h2><div class="scores">');
-  for (const a of AREAS) L.push(scoreRow(AREA_LABEL[a], m.scores?.[a], m.scoresBefore?.[a]));
-  L.push('</div>');
-  L.push(`<div class="counts">${['critical', 'high', 'medium', 'low'].map((s) => `<div><b style="color:${SEV_COLOR[s]}">${counts[s] ?? 0}</b>${cap(s)}</div>`).join('')}${counts.check === undefined ? '' : `<div><b style="color:${C.blue}">${counts.check}</b>Check by hand</div>`}</div>`);
-  L.push(`<div class="muted">${esc(m.scoreFormula || '')}</div>`);
 
   if (m.designRows?.length) {
     const after = m.designRows.some((r) => r.after !== null && r.after !== undefined);
     const p = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
     const col = (v) => (v === null || v === undefined ? C.muted : v < 0.01 ? C.ok : v < 0.08 ? C.amber : C.red);
     const hd = (v) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${v}px`);
-    L.push(`<h2>Design match (pixel-perfect)</h2><div class="muted">Share of pixels that differ from the design per section, at the design's width. Images and video are masked (store content never matches placeholders). Green &lt; 1%, amber &lt; 8%, red ≥ 8%. Height Δ = store section height minus design.</div><div class="gap"></div>`);
-    L.push(`<table class="list"><tr><th>Design frame</th><th>Page</th><th>Section (store ↔ design)</th><th>Mismatch${after ? ' before' : ''}</th>${after ? '<th>After</th>' : ''}<th>Height Δ${after ? ' before → after' : ''}</th></tr>`);
+    head('Compared with your design', 'How much of each section looks different from the design. Pictures and videos are left out. Green: under 1%. Amber: under 8%. Red: 8% or more.');
+    L.push(`<table class="list"><tr><th>Design</th><th>Page</th><th>Section</th><th>Different${after ? ' before' : ''}</th>${after ? '<th>After</th>' : ''}<th>Height${after ? ' before → after' : ''}</th></tr>`);
     for (const r of m.designRows) L.push(`<tr><td>${esc(r.frame)}</td><td>${esc(r.page)} @ ${esc(r.width)}px</td><td>${esc(r.section)}</td><td style="color:${col(r.before)};font-weight:700">${p(r.before)}</td>${after ? `<td style="color:${col(r.after)};font-weight:700">${p(r.after)}</td>` : ''}<td>${esc(hd(r.heightBefore))}${after ? ` → ${esc(hd(r.heightAfter))}` : ''}</td></tr>`);
     L.push('</table>');
   }
 
   if (m.fixes?.length) {
     const by = (o) => m.fixes.filter((x) => x.outcome === o).length;
-    L.push(`<h2>Fixes (${m.fixes.length})</h2><div class="muted">Fixed ${by('fixed')} · still failing ${by('still_failing')} · applied, not re-tested ${by('not_retested')} · not applied ${by('rejected') + by('failed') + by('no_change') + by('blocked')}</div><div class="gap"></div>`);
+    const said = [[by('fixed'), 'fixed'], [by('still_failing'), 'still a problem'], [by('not_retested'), 'changed but not tested again'], [by('rejected') + by('failed') + by('no_change') + by('blocked'), 'not changed']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ');
+    head('What was fixed', `${said}.`);
     for (const x of m.fixes) L.push(fixCard(x));
   }
 
-  if (m.incomplete?.length) L.push(`<h2>Steps that did not complete</h2><ul>${m.incomplete.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`);
-
-  const detailed = (m.issues || []).filter((f) => !f.grouped);
-  const grouped = m.groups || [];
-  L.push(`<h2>${m.fixes?.length ? 'Remaining issues' : 'Issues'} (${(m.issues || []).length})</h2>`);
-  if (detailed.length) {
-    L.push('<table class="list"><tr><th>ID</th><th>Severity</th><th>Category</th><th>Area</th><th>Title</th></tr>');
-    for (const f of detailed) L.push(`<tr><td>${esc(f.id)}</td><td style="color:${SEV_COLOR[f.severity] || SEV_COLOR.low};font-weight:700">${esc(cap(f.severity))}</td><td>${esc(f.category)}</td><td>${esc(f.area)}</td><td>${esc(f.title)}</td></tr>`);
-    L.push('</table><div class="gap"></div>');
-    for (const f of detailed) L.push(issueCard(f));
-  } else {
-    L.push('<div class="muted">No individual issues.</div>');
-  }
+  head(m.fixes?.length ? 'What is left' : 'What I found', detailed.length || grouped.length ? '' : m.blocked ? 'Nothing in the few tests that ran. That says nothing about the rest.' : 'Nothing.');
+  for (const f of detailed) L.push(issueCard(f, questions.filter((q) => q.id === f.id).map((q) => q.text)));
   if (grouped.length) {
-    L.push('<h2>Repeated findings (grouped)</h2><table class="list"><tr><th>Check</th><th>Severity</th><th>Count</th><th>Examples</th><th>Suggested fix</th></tr>');
-    for (const g of grouped) L.push(`<tr><td>${esc(g.check)}</td><td>${esc(cap(g.severity))}</td><td>${esc(g.count)}</td><td>${g.examples.map((e) => `<code>${esc(e)}</code>`).join(' ')}</td><td>${esc(g.fix || '')}</td></tr>`);
+    head('Found in many places');
+    L.push('<table class="list"><tr><th>What</th><th>How bad</th><th>Places</th><th>Examples</th><th>How to fix it</th></tr>');
+    for (const g of grouped) L.push(`<tr><td>${esc(g.plain || g.check)}</td><td>${SEV_WORD[g.severity] || 'Small'}</td><td>${esc(g.count)}</td><td>${g.examples.map((e) => `<code>${esc(e)}</code>`).join(' ')}</td><td>${esc(g.fix || '')}</td></tr>`);
     L.push('</table>');
   }
-  if (m.needsHuman?.length) L.push(`<h2>Needs human</h2><ul>${m.needsHuman.map((n) => `<li><b>${esc(n.id)}</b> ${esc(n.text)}</li>`).join('')}</ul>`);
-  if (m.skipped?.length) L.push(`<h2>Skipped checks (not run, not passed)</h2><ul>${m.skipped.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`);
+  const loose = questions.filter((q) => !ids.has(q.id));
+  if (loose.length) {
+    head('Questions for you');
+    L.push(`<ul>${loose.map((n) => `<li>${esc(n.text)}</li>`).join('')}</ul>`);
+  }
+
+  const gaps = notChecked(m);
+  if (m.incomplete?.length) gaps.push(['A step did not finish', m.incomplete.map((s) => s.replace(/^[\w-]+(?=:)/, (k) => STEP[k] || k))]);
+  if (gaps.length) {
+    head('Not checked', 'These may still have problems.');
+    L.push(rowsHtml(gaps.map(([why, names]) => [esc(why), esc(names.join(', '))])));
+  }
+
+  head('Details for developers');
+  L.push(rowsHtml([
+    ['Theme', `${esc(m.themeId)}${m.themeName ? ` “${esc(m.themeName)}”` : ''}, ${m.reportOnly ? 'only looked at, nothing was changed' : 'Shopify CLI development theme'}`],
+    ['Shop', esc(m.domain)],
+    m.repo && ['Repository', `${esc(m.repo)}${m.baseRef ? ` @ ${esc(m.baseRef)}` : ''}${m.commit ? `, commit ${esc(m.commit)}` : ''}`],
+    m.branch && ['Fix branch', `<code>${esc(m.branch)}</code> (on this computer, not pushed)`],
+    ['Run', esc([m.date, (m.scopes || []).join(', '), m.triageNote].filter(Boolean).join(' · '))],
+    m.scoreFormula && ['Scores', esc(m.scoreFormula)],
+    asked.some(security) && ['Security note', asked.filter(security).map((n) => esc(n.text.replace(/^security note[,:]?\s*/i, ''))).join('<br>')],
+  ]));
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fonts()}${CSS}</style></head><body>${L.join('\n')}</body></html>`;
 }
 

@@ -12,6 +12,7 @@ import { login } from '../lib/storefront-auth.js';
 import { captureStore } from '../design/capture.js';
 import { runSpeed } from '../lighthouse.js';
 import { Session } from '../dashboard/session.js';
+import { freePort } from './free-port.js';
 
 const results = path.join(ROOT, 'results', 'selftest', `writes-${Date.now()}`);
 // Own slug: the login state must not collide with a parallel `selftest:e2e`.
@@ -29,7 +30,7 @@ const expect = (ok, label) => {
 
 /** One mock store per check, so the counters show which check wrote. */
 async function withMock(name, run, env = {}) {
-  const port = 5000 + Math.floor(Math.random() * 4000);
+  const port = await freePort();
   const mock = spawn(process.execPath, [path.join(ROOT, 'scripts', 'test', 'mock-store.js'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...env } });
   const dir = path.join(results, name);
   fs.mkdirSync(dir, { recursive: true });

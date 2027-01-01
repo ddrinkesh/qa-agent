@@ -149,6 +149,15 @@ test('password box: asked before the upload, only a working password is saved, n
     await firstLine(server);
     await page.waitForFunction(() => document.querySelector('.done-hero'), null, { timeout: 15_000 });
     assert.equal((await (await fetch(`http://localhost:${port}/api/state`)).json()).status, 'done');
+
+    // Narad is updated while it is open: no checkup starts half new, half old, and the reason is said.
+    await page.evaluate(() => loadHealth());
+    assert.ok(!(await page.evaluate(() => HEALTH.items.some((i) => i.key === 'narad'))));
+    fs.appendFileSync(at('scripts', 'dashboard', 'ops.js'), '\n// updated\n');
+    const said = await page.evaluate(async () => (await (await fetch('/api/start', { method: 'POST', headers: { 'x-qa-csrf': ME.csrf }, body: JSON.stringify({ reportOnly: true, store: 'selftest' }) })).json()).error);
+    assert.match(said, /updated while it was open/);
+    await page.evaluate(() => loadHealth());
+    assert.ok(await page.evaluate(() => HEALTH.items.some((i) => i.key === 'narad' && i.status === 'fail')));
   } finally {
     await browser.close();
     mock.kill();

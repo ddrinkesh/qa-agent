@@ -17,7 +17,9 @@ const TOOL_FILES = [
 ];
 
 export class LiveStory {
-  constructor() {
+  /** only: page names of a checkup limited to some pages, or null. */
+  constructor(only = null) {
+    this.only = only;
     this.offsets = new Map(); // findings file -> bytes read
     this.seen = new Set();
     this.feed = [];
@@ -87,7 +89,7 @@ export class LiveStory {
     this.feed = this.feed.slice(0, 60);
     // pages with screenshots
     const shots = path.join(runDir, 'screenshots', 'pages');
-    this.pages = ORDER.filter((k) => urls[k]).map((k) => {
+    this.pages = ORDER.filter((k) => urls[k] && (!this.only || this.only.includes(k))).map((k) => {
       const mob = path.join(shots, `${k}-mobile.png`);
       const desk = path.join(shots, `${k}-desktop.png`);
       const thumb = fs.existsSync(mob) ? url(mob) : fs.existsSync(desk) ? url(desk) : null;

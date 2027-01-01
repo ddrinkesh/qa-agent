@@ -222,3 +222,17 @@ export function plain(f) {
 }
 
 export const pageLabel = (key) => (PAGE_NAMES[key] ? PAGE_NAMES[key][0].toUpperCase() + PAGE_NAMES[key].slice(1) : key);
+
+// Names of the browser tests (tests/core) for people: what was not checked is listed with these.
+const TEST_NAMES = [
+  [/^shopper walk: search/, 'Searching for a product'], [/^shopper walk/, 'A whole shopping trip, up to checkout'],
+  [/^product: add to cart/, 'Add to cart'], [/^product: variant/, 'Choosing a size or colour'], [/^product:/, 'Product page details'],
+  [/^cart page/, 'Cart page'], [/^cart drawer/, 'Cart drawer'], [/^checkout/, 'The way to checkout'], [/^collection:/, 'Sorting and filters'], [/^search:/, 'Search'],
+  [/^global: header/, 'Menu, header and footer'], [/^global: newsletter/, 'Newsletter form'], [/^global: locali/, 'Language and currency choice'], [/^global:/, 'Errors while pages load'],
+  [/^home:/, 'Home page banner and sliders'], [/^visual:/, 'Layout of every page'], [/^ux: no intrusive/, 'Pop-ups on phones'], [/^ux:/, 'Buttons that are easy to find'],
+  [/^a11y/, 'Keyboard, contrast and screen readers'], [/^seo/, 'Basics for Google'], [/^security/, 'Safety'], [/^analytics/, 'Visitor tracking'],
+  [/^store-wide: link/, 'Links in the store'], [/^store-wide: an exact/, 'Search by part number'], [/^store-wide/, 'Product titles and prices'],
+];
+export const testName = (title) => { const t = String(title || '').split(' › ').pop(); return TEST_NAMES.find(([re]) => re.test(t))?.[1] || t; };
+/** Why a test did not run, without codes. */
+export const whyNot = (reason) => (/HTTP 4(29|30)|request\(s\) refused|Shopify blocked Narad/.test(reason || '') ? 'Shopify blocked Narad' : /read-only live audit/.test(reason || '') ? 'Not done on the live site, to keep it safe' : String(reason || 'No reason given'));

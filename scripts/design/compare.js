@@ -103,7 +103,7 @@ export function specCheck(dTexts, sTexts) {
 
 /**
  * @param {object} m  mapping: { id, name, template, page, device, width }
- * @param {object} design  { png, designScale, width, height, sections, texts }
+ * @param {object} design  { png, designScale, width, height, sections, texts, source }
  * @param {object} store   { png, width, height, sections, texts, media }
  * @returns {{ sections: Array, findings: Array, index: Object, notFound: string[] }}
  */
@@ -160,7 +160,7 @@ export async function compareMapping(m, design, store, { runDir, outDir }) {
         fix: 'Compare the section with the design; adjust spacing, sizes and colours in the section CSS.',
       }, s.key, 'pixels');
     }
-    if (Math.abs(dh) >= TOL.height) {
+    if (Math.abs(dh) >= (design.source === 'picture' ? TOL.heightMedium : TOL.height)) { // a picture's section edges are read by eye
       push({
         source: 'design-compare', check: 'design-height', area: 'design', ...where,
         severity: Math.abs(dh) >= TOL.heightMedium ? 'medium' : 'low', category: 'needs-human',

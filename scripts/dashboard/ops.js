@@ -1,6 +1,7 @@
 // Setup check (what this PC needs), run history and audit log for the dashboard.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT } from '../lib/config.js';
@@ -15,11 +16,24 @@ const run = (cmd, args, timeout = 20_000) =>
     execFile(cmd, args, { timeout, env: { ...process.env, NO_COLOR: '1', SHOPIFY_CLI_NO_ANALYTICS: '1' } }, (err, stdout, stderr) => resolve({ ok: !err, code: err?.code, out: String(stdout || ''), err: String(stderr || '') }));
   });
 
+/** One value for the code in a folder (tests left out). It changes when a file changes. */
+export function codeStamp(dir = path.join(ROOT, 'scripts')) {
+  const hash = createHash('sha1');
+  for (const f of fs.readdirSync(dir, { recursive: true }).map(String).sort()) {
+    if (/\.(js|html)$/.test(f) && !/^test[\\/]/.test(f)) hash.update(f).update(fs.readFileSync(path.join(dir, f)));
+  }
+  return hash.digest('hex');
+}
+const STARTED_WITH = codeStamp();
+/** True when Narad was updated while it was open: the page is then new and this program old, and they do not fit together. */
+export const outdated = () => codeStamp() !== STARTED_WITH;
+
 /** Each item: { key, label, status: ok|warn|fail, detail, fix } — fix = what to do on this PC. */
 export async function health({ figma = false } = {}) {
   const items = [];
   const add = (key, label, status, detail, fix = '') => items.push({ key, label, status, detail, fix });
 
+  if (outdated()) add('narad', 'Narad', 'fail', 'updated while it was open', 'Reload this page.');
   const major = Number(process.versions.node.split('.')[0]);
   add('node', 'Node.js', major >= 20 ? 'ok' : 'fail', `v${process.versions.node}`, 'Install Node.js 20 or newer.');
 

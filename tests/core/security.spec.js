@@ -45,7 +45,7 @@ test('security: search XSS payloads render as text (B6)', { tag: ['@security'] }
 test('security: third-party scripts, mixed content, customer data (B8, B10, B12)', { tag: ['@security'] }, async ({ page, qa, monitor }) => {
   test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
   const domains = new Map();
-  for (const key of ['home', 'product', 'collection', 'cart']) {
+  for (const key of ['home', 'product', 'collection', 'cart'].filter(qa.wants)) {
     const p = qa.templates[key];
     if (!p) continue;
     monitor.requests.length = 0;

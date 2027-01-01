@@ -66,7 +66,7 @@ test('review screen: sure bugs and doubts are apart, gaps are shown, choices are
       const p = new URL(r.request().url()).pathname;
       const json = (o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
       if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
       if (p === '/api/state') return json(state);
       if (p === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(state)}\n\n` });
       if (p === '/api/recent') return json({ projects: [{ id: 'old', store: 'one.myshopify.com', repo: 'https://github.com/a/b', status: 'done', scopes: ['functional', 'speed'], devices: ['desktop'], checkMinutes: 12 }], history: [] });
@@ -135,7 +135,7 @@ test('navigation: Home is always reachable, the open checkup is one click away, 
         return json({ ok: true });
       }
       if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
       if (p === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(state)}\n\n` });
       if (p === '/api/recent') return json({ projects: [{ id: 'old', store: 'two.myshopify.com', repo: 'https://github.com/a/b', status: 'done', counts: {}, gaps: 2 }], history: [] });
       if (p === '/api/health') return json({ items: [], ok: true });
@@ -231,7 +231,7 @@ test('running screen: updates in place, fits a phone, asks other servers for not
         const json = (o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
         if (u.host !== 'narad.test') outside.push(u.href);
         if (u.pathname === '/') return r.fulfill({ contentType: 'text/html', body: html });
-        if (u.pathname === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+        if (u.pathname === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
         if (u.pathname === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(run(5, 'home'))}\n\n` });
         if (u.pathname === '/api/recent') return json({ projects: [], history: [] });
         if (u.pathname === '/api/health') return json({ items: [], ok: true });
@@ -275,7 +275,7 @@ test('home screen: pointing at a number shows how that is checked, by mouse, key
       const p = new URL(r.request().url()).pathname;
       const json = (o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
       if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
       if (p === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: 'data: {"status":"idle"}\n\n' });
       if (p === '/api/recent') return json({ projects: [], history: [] });
       if (p === '/api/health') return json({ items: [], ok: true });
@@ -373,7 +373,7 @@ test('done screen: a fix without a code change is never shown as solved', async 
         const p = new URL(r.request().url()).pathname;
         const json = (o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
         if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-        if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+        if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
         if (p === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ ...base, fixes })}\n\n` });
         if (p === '/api/recent') return json({ projects: [], history: [] });
         if (p === '/api/health') return json({ items: [], ok: true });
@@ -445,7 +445,7 @@ test('report only: chosen in the wizard, the plan says what is tested, the done 
       const p = new URL(r.request().url()).pathname;
       const json = (o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
       if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
       if (p === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(state)}\n\n` });
       if (p === '/api/recent') return json({ projects: [{ id: 'old', store: 'two.myshopify.com', repo: '', reportOnly: true, status: 'done', counts: {}, scopes: ['functional', 'code'] }], history: [] });
       if (p === '/api/health') return json({ items: [], ok: true });
@@ -456,6 +456,11 @@ test('report only: chosen in the wizard, the plan says what is tested, the done 
     const app = page.locator('#app');
     await page.goto('http://narad.test/');
     await page.locator('#newBtn').click();
+    // a preview link works with and without "/" after the domain
+    for (const [link, ok] of [['https://shop.example?preview_theme_id=170011951336', true], ['https://shop.example/?preview_theme_id=170011951336', true], ['shop.example#top', true], ['one', true], ['not a store', false], ['https://', false]]) {
+      await page.locator('#wStore').fill(link);
+      assert.equal(/Got it/.test(await page.locator('#wRecog').innerText()), ok, link);
+    }
     await page.locator('#wStore').fill('one.myshopify.com');
     await page.locator('#wNext').click();
 
@@ -491,6 +496,15 @@ test('report only: chosen in the wizard, the plan says what is tested, the done 
     assert.match(await app.innerText(), /Report only\s+Live site/);
     assert.deepEqual(await page.evaluate(() => ['https://a.com/?x=1&preview_theme_id=123456789', 'https://admin.shopify.com/store/a/themes/123456789/editor', 'a.myshopify.com'].map(themeIn)), ['123456789', '123456789', '']);
 
+    // A design that could not be read is not "Skipped": the reason is next to the step. No design given: skipped.
+    const steps = [{ key: 'scan', label: 'Check the store', status: 'running', progress: 5, detail: '' }, { key: 'design', label: 'Compare with design', status: 'skipped', progress: 100, detail: 'No design could be read' }];
+    for (const [design, text] of [[{ status: 'failed', errors: ['https://www.figma.com/design/x?node-id=1-2: The <limit> is used up.'] }, /Could not read it\s+The <limit> is used up\.$/], [{ status: 'none', errors: [] }, /Skipped$/]]) {
+      state = { id: 'r0', status: 'running', domain: 'one.myshopify.com', input: { reportOnly: true }, log: [], phases: steps, design, previews: {}, fixes: [], files: {}, counts: {}, notes: [], items: [] };
+      await page.goto('about:blank');
+      await page.goto('http://narad.test/#checkup');
+      assert.match((await page.locator('.steps [data-key="design"]').innerText()).trim(), text);
+    }
+
     const item = (id, over) => ({ id, kind: 'issue', plain: `Problem ${id}`, title: id, severity: 'high', category: 'bug', area: 'functional', fix_type: 'safe', pages: ['/'], devices: [], ...over });
     state = { id: 'r1', status: 'done', domain: 'one.myshopify.com', input: { reportOnly: true }, log: [], phases: [], previews: {}, fixes: [], files: { bugReport: '/files/x.pdf' }, counts: {}, scores: { functional: 90 }, notes: [], notTested: [], items: [item('A'), item('B', { fix_type: 'risky' })] };
     await page.goto('about:blank');
@@ -519,7 +533,7 @@ test('special requests: asked in the wizard, kept for the store, answers on the 
       const p = new URL(r.request().url()).pathname;
       const json = (o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
       if (p === '/') return r.fulfill({ contentType: 'text/html', body: html });
-      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [] });
+      if (p === '/api/me') return json({ user: 'Tester', named: true, csrf: 'x', stores: [], outdated: false });
       if (p === '/api/events') return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify(state)}\n\n` });
       if (p === '/api/recent') return json({ projects: [{ id: 'old', store: 'two.myshopify.com', repo: 'https://github.com/a/b', requests: 'Old request', status: 'done', counts: {}, scopes: ['functional'] }], history: [] });
       if (p === '/api/health') return json({ items: [], ok: true });
@@ -558,7 +572,8 @@ test('special requests: asked in the wizard, kept for the store, answers on the 
     await shot('2-plan');
     await page.locator('#wStart').click();
     await page.waitForFunction(() => Object.keys(localStorage).some((k) => k.startsWith('narad:')));
-    assert.match(started.requests, /^1\. Size chart/);
+    assert.equal(started.requests, 'Size chart opens <b>fast</b>\nThe 10% discount shows in the cart');
+    assert.deepEqual(started.pages, [], 'no limit: the whole store');
 
     // The same store next time: the requests are there. Another store has its own, from the history.
     await toRequests('one.myshopify.com');

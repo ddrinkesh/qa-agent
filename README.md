@@ -175,9 +175,9 @@ Press **Start a new checkup** and answer five short questions:
 |:---:|---|---|
 | **1 · Store** | Paste the store address | The `.myshopify.com` link, the admin link or the public domain all work. For **Report only** on a theme that isn't live yet, paste its preview link |
 | **2 · Fixes** | Choose **Check and fix** and paste the theme's GitHub link, or choose **Report only** | Not sure about the link? Ask the developer: *"What's the GitHub link for this store's theme?"* |
-| **3 · Design** | Choose **No, just check the store** or **Yes, compare with a design** | Figma, Claude or ChatGPT links. Figma links need `node-id` (right-click a frame → *Copy link to selection*) |
-| **4 · Requests** | Write what is special for this store, one request per line, or press **Skip** | See [Special requests](#-special-requests) |
-| **5 · Go** | Pick what to check and on which screens, then **Start the checkup** | Defaults are fine. *Developer options* has the branch, saved store settings and the AI double-check |
+| **3 · Design** | Choose **No, just check the store** or **Yes, compare with a design** | Figma, Claude or ChatGPT links, or **pictures** (PNG or JPG, one per page). Figma links need `node-id` (right-click a frame → *Copy link to selection*) |
+| **4 · Requests** | Write what is special for this store, one request per line, or press **Skip** | *"Home page only"* limits the whole checkup to that page. See [Special requests](#-special-requests) |
+| **5 · Go** | Pick what to check, on which pages and on which screens, then **Start the checkup** | Defaults are fine: the whole store. *Developer options* has the branch, saved store settings and the AI double-check |
 
 <table>
 <tr>
@@ -235,6 +235,7 @@ Every client has something special: a discount, a size chart, a bundle. Write it
 | ⚠️ **Problem** | It also becomes a normal issue that you can switch on for a fix. After the fix, Narad tests the request again |
 | ❔ **Not checked** | With the reason, or a question for you |
 
+- Only some pages? Write **Home page only**, or pick the pages on the last step. Narad then opens only those pages, which is much faster.
 - Up to 20 requests in one checkup. Narad remembers them for the next checkup of that store on your PC.
 - Narad never places orders, sends forms or logs in as a customer. On the live site it also puts nothing in the cart.
 - Each request takes extra time and Claude usage.
@@ -286,12 +287,34 @@ Click the light at the top right (**Ready to check**, or **1 thing to set up**) 
 | **Git: no user.name** | `git config --global user.name "Your Name"` |
 | **Test browser (Chromium): missing** | `npx playwright install chromium` |
 | **Figma: not connected** | Open Claude Code, run `/mcp`, authenticate `plugin:figma:figma` |
+| *"I was updated. Please start me again."* (after `git pull`) | Double-click the Narad icon or run `qa`. The old Narad closes by itself |
+| *"I can't open your design"* | Narad waits before the tests. Choose one: **Use pictures** (in Figma: select the page → Export → PNG, 1x), **Try a link**, or **Skip the design** |
+| *"Figma's reading limit is used up…"* | You are logged in, but a View seat can only be read a few times a month. Use pictures, ask for a Dev or Full seat in the team that owns the file, or copy the file to a team where you have one |
+| *"Figma is not connected on this computer."* | Open Claude Code, run `/mcp`, authenticate `plugin:figma:figma`, then **Try this link** |
 | *"I'm not logged in to `<store>` yet."* | `shopify theme list --store <shop>.myshopify.com`, log in with your staff account, then **Continue** or **Try again** |
 | *"I couldn't open the theme code."* | Open the GitHub link in your browser. Your GitHub account needs access to that repo. No access? Use **Report only** |
 | *"That theme link doesn't work."* | Get a fresh preview link: Shopify admin → Online Store → Themes → Preview |
 | *"Claude's usage limit is reached."* | Wait until the limit resets, then **Continue**. Finished work is saved |
+| *"Shopify stopped me."* | Shopify takes Narad for a bot. Give it the store's **Crawler access** key, see below |
 | *"Lost touch with Narad. Reconnecting…"* | Did you close the Narad terminal? Run `qa` again |
 | Terminal says *"Port 4317 is already in use"* | Narad is already running. Open http://localhost:4317/ |
+
+<details>
+<summary><b>🤖 Shopify stopped me</b></summary>
+
+<br>
+
+Some stores block automatic visitors. Narad then stops and makes no report, because a report of a few tests looks better than the store is. Shopify has an official way to let a test tool in:
+
+1. In Shopify admin, open **Online Store → Preferences → Crawler access** and press **Create signature**. No access? Ask the store's owner.
+2. Choose the domain Narad shows, and **90 days**. Shopify cannot renew a signature: make a new one after that.
+3. Copy **Signature-Input** and **Signature** into the two boxes in Narad.
+
+Narad tries the key on the store first. Only a working one is saved, in the local `.env` file of this PC (never in git, logs or reports). It is sent to that store only, never to apps or other sites.
+
+Without a key you have two choices: **Try again, slowly** (wait a while first; Shopify may stop Narad again), or **Report what I have**. That report says on page 1 that it is not complete. Do not send it to a client as a full check.
+
+</details>
 
 <details>
 <summary><b>🔐 Store has a storefront password</b></summary>

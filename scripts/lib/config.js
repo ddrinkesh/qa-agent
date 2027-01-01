@@ -47,7 +47,8 @@ export function storePath(name) {
 }
 
 /** Env var that holds a store's password when its config names none. */
-export const passwordEnvName = (slug) => `${/^[0-9]/.test(slug) ? 'STORE_' : ''}${slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_STOREFRONT_PASSWORD`;
+const envBase = (slug) => `${/^[0-9]/.test(slug) ? 'STORE_' : ''}${slug.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+export const passwordEnvName = (slug) => `${envBase(slug)}_STOREFRONT_PASSWORD`;
 
 export function listStores() {
   return fs
@@ -161,6 +162,7 @@ export function loadStore(name, { scopes = SCOPES, themeId = process.env.QA_THEM
   const cfg = deepMerge(DEFAULTS, parsed || {});
   cfg.slug = name;
   cfg.password_env ??= passwordEnvName(name);
+  cfg.crawler_env ??= `${envBase(name)}_CRAWLER`; // start of three variable names, see store-key.js
   // Dashboard sessions (scripts/dashboard): the theme under test is the Shopify CLI development
   // theme served from a fresh clone. These overrides apply to this process and its children only;
   // the store file on disk is never rewritten. Values pass the same validation below.

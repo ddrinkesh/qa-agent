@@ -1,4 +1,6 @@
 // Shared Playwright fixtures: store context, safety routes, page monitor, finding recorder.
+import { wantsPage } from '../../scripts/lib/pages.js';
+import { withKey } from '../../scripts/lib/store-key.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect } from '@playwright/test';
@@ -6,7 +8,7 @@ import { loadStore, storefrontUrl, baseUrl, ROOT } from '../../scripts/lib/confi
 import { finding, appendFindings, needsRepeat, REPEAT_MARK } from '../../scripts/lib/findings.js';
 import { isBeacon } from '../../scripts/lib/tracking.js';
 import { pageHostOf, writeRecord, appendWrites } from '../../scripts/lib/write-block.js';
-import { browserFetch, isRefusal, REFUSED } from '../../scripts/lib/store-fetch.js';
+import { browserFetch, isRefusal, REFUSED, REFUSED_LIMIT } from '../../scripts/lib/store-fetch.js';
 import { safetyDecision, storeHosts, hostOf, isWrite } from './safety.js';
 import { markedShot } from './mark.js';
 
@@ -80,7 +82,6 @@ export function stopNotTested(what) {
 // Pages refused after every retry, over all workers of this run. Past the limit the store is refusing
 // QA as a whole: the rest of the run stops asking, because more requests only make the refusal longer.
 const REFUSED_PAGES = path.join(RUN_DIR || '.', 'raw', 'refused-pages.txt');
-const REFUSED_LIMIT = 3;
 const storeRefusesAll = () => fs.existsSync(REFUSED_PAGES) && fs.readFileSync(REFUSED_PAGES, 'utf8').split('\n').filter(Boolean).length >= REFUSED_LIMIT;
 
 // Refused answers the tested page itself got (documents, cart, product and search data), per context.
@@ -109,6 +110,8 @@ export const test = base.extend({
       get templates() {
         return urls().templates;
       },
+      /** Is this page part of the checkup? ("On which pages?") For tests that loop over pages. */
+      wants: (key) => wantsPage(key, process.env.QA_PAGES),
       get searchHit() {
         return urls().search_hit;
       },
@@ -175,7 +178,7 @@ export const test = base.extend({
           m.blocked.push({ url: url.split('?')[0], method: req.method(), why: d.why });
           return route.abort('blockedbyclient');
         }
-        return route.continue();
+        return route.continue(withKey(req, qa.cfg));
       });
       context.on('console', (msg) => {
         if (/status of 4(29|30)\b/.test(msg.text()) && storeHostSet().has(hostOf(msg.location()?.url || ''))) return; // refused, see 'response' below

@@ -12,6 +12,8 @@ import { login } from '../lib/storefront-auth.js';
 import { isUsageLimit } from '../lib/claude-headless.js';
 import { parseRequests, testRequest } from '../lib/requests.js';
 import { availableMb } from '../lib/procs.js';
+import { pageLabels } from '../lib/pages.js';
+import { BLOCKED } from '../lib/store-key.js';
 import { buildReport } from '../build-report.js';
 
 const OPEN = ['waiting', 'testing'];
@@ -27,13 +29,15 @@ export const requestMethods = {
   requestContext(runDir) {
     return {
       slug: this.slug, runDir, domain: this.domain, themeId: this.devTheme.id, live: !!this.devTheme.live,
-      devices: this.input.devices?.length ? this.input.devices : this.cfg.devices, themeEnv: this.themeEnv(), signal: this.abort.signal,
+      devices: this.input.devices?.length ? this.input.devices : this.cfg.devices, onlyPages: pageLabels(this.input.pages), themeEnv: this.themeEnv(), signal: this.abort.signal,
     };
   },
 
   /** The testers' browsers start from the saved store login, which may be old in a resumed run. */
   async openForRequests() {
-    await (await login(this.cfg)).browser.close();
+    const s = await login(this.cfg);
+    await s.browser.close();
+    if (s.refused) throw new Error(`${BLOCKED} before I could test your requests (HTTP 429, bot protection).`);
   },
 
   /** Runs fn for each request: two browsers at a time, one on the live site or when memory is low. */
@@ -77,7 +81,8 @@ export const requestMethods = {
     };
     const ctx = this.requestContext(this.run1);
     const open = this.requests.filter((r) => OPEN.includes(r.status)); // a resumed run keeps the answers it has
-    await this.eachRequest(open, async (r) => {
+    if (this.partial) for (const r of open) r.failed = 'Shopify blocked Narad before I could test this.';
+    else await this.eachRequest(open, async (r) => {
       r.status = 'testing';
       progress();
       const out = await testRequest(r, { ...ctx, onEvent: (e) => e.kind === 'tool' && this.act(`Request "${short(r.text, 50)}": ${e.text}`) });
@@ -86,6 +91,12 @@ export const requestMethods = {
       progress();
       this.saveNow();
     });
+    // Blocked half way: they stay open, so "Continue" tests them.
+    const blocked = this.requests.filter((r) => r.blocked);
+    if (blocked.length && !this.partial) {
+      for (const r of blocked) Object.assign(r, { status: 'waiting', blocked: false });
+      throw new Error(`${BLOCKED} while I tested your requests (HTTP 429, bot protection).`);
+    }
     for (const r of this.requests) if (OPEN.includes(r.status)) Object.assign(r, { status: 'not_tested', question: r.failed || 'Not tested' });
     // Written as a whole from the kept answers, so a resumed run never counts a problem twice.
     const file = path.join(this.run1, 'raw', 'findings', 'requests.jsonl');

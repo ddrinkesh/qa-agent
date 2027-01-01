@@ -57,7 +57,7 @@ for (const key of TEMPLATES) {
 
 test('a11y: keyboard focus visible and not lost', { tag: ['@a11y'] }, async ({ page, qa }) => {
   test.skip(!qa.isPrimary, 'largest selected device only (desktop if selected)');
-  for (const key of ['home', 'product']) {
+  for (const key of ['home', 'product'].filter(qa.wants)) {
     const { path: p } = await gotoTemplate(page, qa, key);
     // Start tabbing from the top of the document. A click at (1,1) could hit a link.
     await page.evaluate(() => {
@@ -89,7 +89,7 @@ test('a11y: keyboard focus visible and not lost', { tag: ['@a11y'] }, async ({ p
 
 test('a11y: tap targets ≥ 24×24 on mobile', { tag: ['@a11y', '@ux'] }, async ({ page, qa }) => {
   test.skip(qa.device !== 'mobile', 'mobile only');
-  for (const key of ['home', 'product', 'cart']) {
+  for (const key of ['home', 'product', 'cart'].filter(qa.wants)) {
     const { path: p } = await gotoTemplate(page, qa, key);
     const small = await page.evaluate(() => {
       const out = [];

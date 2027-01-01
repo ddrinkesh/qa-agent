@@ -51,6 +51,7 @@ expect(/Not tested \(not run is not passed/.test(data.md), 'report says what was
 
 expect(!blaming(all.report).length, `every page refused: no finding blames the store (${blaming(all.report).join(', ') || 'none'})`);
 expect(all.report.scores.functional === null, 'every page refused: no Functional score');
+expect(all.report.blocked?.total === all.report.playwright.total && all.report.blocked.done < all.report.blocked.total, `every page refused: the report says it was blocked (${JSON.stringify(all.report.blocked)})`);
 expect(all.pages <= 40, `every page refused: Narad stops asking (${all.pages} page loads for ${all.report.playwright.total} tests)`);
 
 console.log(lines.join('\n'));

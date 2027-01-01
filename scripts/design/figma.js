@@ -38,6 +38,22 @@ async function download(url, file) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
+const NOT_CONNECTED = 'Figma is not connected on this computer. Open Claude Code, type /mcp, choose plugin:figma:figma and log in. Then try the link again.';
+/** Not logged in: known before Claude does anything, so nothing is read and nobody waits. */
+const onServers = (servers) => (['needs-auth', 'failed', 'disabled'].includes(servers.find((s) => s.name === 'plugin:figma:figma')?.status) || (servers.length && !servers.some((s) => /figma/.test(s.name))) ? NOT_CONNECTED : '');
+
+const SAY_WHY = 'If a Figma tool answers with an error, stop and reply only with {"error":"<the error, copied exactly>"}.';
+
+/** The reason Figma gave, in words that say what to do. Empty when there was no error. */
+export function figmaProblem(error) {
+  const e = String(error || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!e) return '';
+  const seat = /\b(View|Collab|Dev|Full) seat\b/i.exec(e)?.[0];
+  if (/(call|rate) limit/i.test(e)) return `Figma's reading limit is used up for the Figma account on this computer${seat ? ` (it has a ${seat} in the team that owns this file)` : ''}. The link itself is not the problem. Ask for a Dev or Full seat in that team, or copy the file to a team where the account has one.`;
+  if (/not (connected|logged in|authenticated)|unauthori[sz]ed|needs.auth|authentication (required|failed)|no such tool/i.test(e)) return NOT_CONNECTED;
+  return `Figma says: ${e}`;
+}
+
 /** Top-level frames under a Figma page/section/frame node. */
 export async function listFigmaFrames(link, { onEvent, signal } = {}) {
   const prompt = [
@@ -46,12 +62,14 @@ export async function listFigmaFrames(link, { onEvent, signal } = {}) {
     `2. Call ${F}get_metadata for the node.`,
     '3. If the node is a page (canvas), section or group that contains several top-level frames, list those frames. If the node itself is a frame, list only that frame.',
     'Only include frames at least 300px wide. At most 20 frames.',
+    SAY_WHY,
     UNTRUSTED,
     'Copy ids, names and sizes exactly from the tool output. Reply with JSON only:',
     '{"frames":[{"nodeId":"1:2","name":"Home - Desktop","width":1440,"height":5200}]}',
   ].join('\n');
-  const r = await runClaude({ prompt, allowedTools: TOOLS, env: ENV, signal, onEvent, timeoutMs: 6 * 60_000 });
+  const r = await runClaude({ prompt, allowedTools: TOOLS, env: ENV, signal, onEvent, onServers, timeoutMs: 6 * 60_000 });
   const j = extractJson(r.text);
+  if (j.error) throw new Error(figmaProblem(j.error));
   const frames = (j.frames || []).filter((f) => /^\d+:\d+$/.test(String(f.nodeId)) && Number(f.width) >= 300 && Number(f.height) > 0);
   if (!frames.length) throw new Error(`No frames found at ${link.url}. Link a Figma page or frame (right-click → Copy link to selection).`);
   return frames.slice(0, 20).map((f) => ({ nodeId: String(f.nodeId), name: String(f.name || f.nodeId).slice(0, 80), width: Math.round(Number(f.width)), height: Math.round(Number(f.height)) }));
@@ -66,13 +84,15 @@ export async function fetchFigmaFrame(link, frame, { outFile, onEvent, signal } 
     `2. Call ${F}get_metadata for the frame. Its direct children are the sections: record nodeId, name, y and height relative to the frame's top edge.`,
     `3. Call ${F}get_screenshot for the frame with maxDimension ${maxDim}. Do not request base64. Record the screenshot URL exactly as returned.`,
     `4. Call ${F}get_design_context for the frame (if the frame is too large, call it for each section instead). From it, record every text layer's style: text, fontFamily, fontSize (px), fontWeight (number), lineHeight (px, or null if auto), letterSpacing (px), color (#rrggbb), and x/y relative to the frame. At most 150 texts, top to bottom.`,
+    SAY_WHY,
     UNTRUSTED,
     'Copy every value exactly from the tool output. Leave a field out when the output does not show it. Never estimate.',
     'Reply with JSON only:',
     '{"screenshotUrl":"https://...","sections":[{"nodeId":"1:3","name":"Hero","y":0,"height":640}],"texts":[{"text":"Shop now","fontFamily":"Inter","fontSize":16,"fontWeight":600,"lineHeight":24,"letterSpacing":0,"color":"#111111","x":120,"y":410}]}',
   ].join('\n');
-  const r = await runClaude({ prompt, allowedTools: TOOLS, env: ENV, signal, onEvent, timeoutMs: 12 * 60_000 });
+  const r = await runClaude({ prompt, allowedTools: TOOLS, env: ENV, signal, onEvent, onServers, timeoutMs: 12 * 60_000 });
   const j = extractJson(r.text);
+  if (j.error) throw new Error(figmaProblem(j.error));
   if (!j.screenshotUrl) throw new Error(`Figma returned no screenshot for "${frame.name}"`);
   const img = await download(j.screenshotUrl, outFile);
   const scale = img.width / frame.width;

@@ -5,6 +5,8 @@
 // browser is refused too, the caller gets refused: true and must report "not tested".
 
 export const REFUSED = 'Shopify refused the request (HTTP 429, bot protection or rate limit)';
+/** Pages refused after every retry, in one run: from here on the store refuses QA as a whole. */
+export const REFUSED_LIMIT = 3;
 const RETRY_WAITS = [1500, 4000];
 const MAX_WAIT = 10_000;
 

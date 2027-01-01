@@ -3,6 +3,7 @@
 // Shopify, so this guard decides WHAT is being tested, not whether a write is safe.
 import { storefrontUrl } from './config.js';
 import { login } from './storefront-auth.js';
+import { BLOCKED } from './store-key.js';
 
 /**
  * Pure decision. theme = window.Shopify.theme (or null), cfg = store config.
@@ -36,6 +37,7 @@ export async function checkStorefront(cfg) {
   let session;
   try {
     session = await login(cfg);
+    if (session.refused) return { ok: false, code: 1, message: `${BLOCKED} before the first test (HTTP 429, bot protection).` };
     const page = await session.context.newPage();
     await page.goto(storefrontUrl(cfg, '/'), { waitUntil: 'domcontentloaded', timeout: 45_000 });
     const theme = await page.evaluate(() => {

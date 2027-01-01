@@ -20,6 +20,7 @@ const carts = new Map();
 const PREVIEW = { id: 123456789, name: 'QA Preview', role: 'unpublished' };
 const LIVE = { id: 999999999, name: 'Live Dawn', role: 'main' };
 let THEME = LIVE;
+const pagesSeen = new Set(); // their paths
 let pageHits = 0; // page loads asked for by a browser
 let beaconHits = 0; // analytics beacons that reached the "store" (must stay 0)
 const writeHits = {}; // app form posts that reached the "store", by ?from= (must stay empty)
@@ -151,7 +152,9 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end('<!doctype html><title>Password</title><form action="/password" method="post"><input type="password" name="password"><button>Enter</button></form>');
+    // Like Dawn: the form is in a closed pop-up, where a browser cannot type. Like Shopify's own scripts:
+    // the address is rewritten while the page is open, which looks like a navigation but is none.
+    return res.end('<!doctype html><title>Password</title><details><summary>Enter using password</summary><form action="/password" method="post"><input type="password" name="password"><button>Enter</button></form></details><script>setInterval(() => history.replaceState({}, ""), 20)</script>');
   }
   if (p === '/__beacons') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -160,12 +163,19 @@ const server = http.createServer(async (req, res) => {
   // Like Shopify's bot protection: requests that do not come from a browser page get a challenge.
   // MOCK_REFUSE=1: store data is refused for the browser too.
   // MOCK_REFUSE=all: every page is refused.
+  // MOCK_REFUSE_AFTER=<n>: the first n page loads open, then everything is refused.
   if (p === '/__pages') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ hits: pageHits }));
+    return res.end(JSON.stringify({ hits: pageHits, paths: [...pagesSeen] }));
   }
-  if (req.headers['sec-fetch-mode'] === 'navigate') pageHits++;
-  const refused = !req.headers['sec-fetch-mode'] || process.env.MOCK_REFUSE === 'all' || (process.env.MOCK_REFUSE && /^\/(cart|products\/[\w-]+)(\/\w+)?\.js$/.test(p));
+  if (req.headers['sec-fetch-mode'] === 'navigate') {
+    pageHits++;
+    pagesSeen.add(p);
+  }
+  // MOCK_KEY=<Signature-Input>|<Signature>: with the store's "Crawler access" key the same pages open.
+  const [keyIn, keySig] = (process.env.MOCK_KEY || '').split('|');
+  const hasKey = !!keyIn && req.headers['signature-input'] === keyIn && req.headers.signature === keySig && req.headers['signature-agent'] === '"https://shopify.com"';
+  const refused = !hasKey && (!req.headers['sec-fetch-mode'] || process.env.MOCK_REFUSE === 'all' || (process.env.MOCK_REFUSE_AFTER && pageHits > Number(process.env.MOCK_REFUSE_AFTER)) || (process.env.MOCK_REFUSE && /^\/(cart|products\/[\w-]+)(\/\w+)?\.js$/.test(p)));
   if (refused && !p.startsWith('/__')) {
     res.writeHead(429, { 'Content-Type': 'text/html; charset=UTF-8', 'cf-mitigated': 'challenge' });
     return res.end('<!doctype html><title>Just a moment...</title>');

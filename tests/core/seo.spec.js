@@ -10,7 +10,7 @@ test('seo: titles, descriptions, canonical, robots meta, structured data', { tag
   const internal = new Set();
 
   for (const key of TEMPLATES) {
-    if (!qa.templates[key]) continue;
+    if (!qa.templates[key] || !qa.wants(key)) continue;
     const { path: p } = await gotoTemplate(page, qa, key, { waitUntil: 'domcontentloaded' });
     const m = await page.evaluate(() => ({
       title: document.title.trim(),

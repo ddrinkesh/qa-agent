@@ -12,10 +12,28 @@ import { redact } from '../lib/redact.js';
 import { buildReport } from '../build-report.js';
 import { parseDesignLinks, guessTemplate, matchTemplate, deviceForWidth, TEMPLATE_KEYS } from '../design/links.js';
 import { listFigmaFrames, fetchFigmaFrame } from '../design/figma.js';
+import { pictureFrame, pictureLinks, readSections } from '../design/pictures.js';
+import { cleanPages, pageKeys, pageLabels, PAGE_GROUPS } from '../lib/pages.js';
 import { captureHtmlDesign, captureStore } from '../design/capture.js';
 import { compareMapping, visionReview, TOL } from '../design/compare.js';
 
 const rel = (p) => (p ? path.relative(ROOT, p) : p);
+const OPEN_WAIT = 90_000; // the tests wait this long for the design to open, then start anyway
+/** Why the design could not be read, each reason once, without the link. */
+const reasons = (d) => [...new Set(d.errors.map((e) => e.replace(/^https?:\/\/\S+: /, '')))].join(' ');
+
+/** Store page for each design frame. pages: the chosen groups ([] = all). A name that names no page is no question when only one page is checked. */
+export function mapFrames(frames, pages = []) {
+  const only = pageKeys(pages);
+  const one = pages.length === 1 ? PAGE_GROUPS[pages[0]].keys[0] : null;
+  const list = frames.map((f) => ({ f, named: matchTemplate(f.name), device: deviceForWidth(f.width) }));
+  return list.map(({ f, named, device }) => {
+    const alone = one && !named && list.filter((x) => !x.named && x.device === device).length === 1;
+    const guess = named || (one ?? guessTemplate(f.name));
+    return { id: f.id, include: true, template: guess, sure: alone || (!!named && (!only || only.includes(named))), path: '', device, width: f.width };
+  });
+}
+
 const readJson = (f, fb = null) => {
   try {
     return JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -44,15 +62,21 @@ export const designMethods = {
   },
 
   parseDesigns() {
-    this.design.links = parseDesignLinks(this.input.designs || '');
+    this.design.links = [...parseDesignLinks(this.input.designs || ''), ...pictureLinks(this.input.pictures)];
     if (this.design.links.length) this.design.dir = path.join(ROOT, 'results', this.slug, `design-${this.id}`);
   },
 
-  /** Runs in the background from the end of setup. Never throws: errors become notes. */
+  /**
+   * Runs in the background from the end of setup. Never throws. Nothing could be read: the status is
+   * "unreadable" and the page asks what to do (answerDesign). The tests start once the first design opens.
+   */
   async fetchDesigns() {
     const d = this.design;
     if (!d.links.length) return;
     d.status = 'fetching';
+    let opened;
+    this._designOpen = new Promise((resolve) => (opened = resolve));
+    const pages = cleanPages(this.input.pages);
     d.frames = []; // a resumed run reads the designs again from the start
     d.errors = [];
     this.setPhase('design', { status: 'running', progress: 2, started: Date.now(), detail: `Reading ${d.links.length} design link(s)` });
@@ -62,8 +86,14 @@ export const designMethods = {
       try {
         if (link.type === 'figma') {
           this.say(`Figma: listing frames in ${link.url}`);
-          const frames = await listFigmaFrames(link, { signal: this.abort.signal, onEvent: (e) => this.designAct(e.text) });
-          this.say(`Figma: ${frames.length} frame(s): ${frames.map((f) => f.name).join(', ')}`);
+          const listed = await listFigmaFrames(link, { signal: this.abort.signal, onEvent: (e) => this.designAct(e.text) });
+          this.say(`Figma: ${listed.length} frame(s): ${listed.map((f) => f.name).join(', ')}`);
+          // Only some pages are checked: frames of other pages are not read at all (each read counts in Figma).
+          const only = pageKeys(pages);
+          const frames = listed.filter((f) => !only || !matchTemplate(f.name) || only.includes(matchTemplate(f.name)));
+          if (!frames.length) throw new Error(`This design shows ${[...new Set(listed.map((f) => `"${f.name}"`))].slice(0, 5).join(', ')}, but you asked me to check only: ${pageLabels(pages).join(', ')}.`);
+          if (frames.length < listed.length) this.say(`Design: ${listed.length - frames.length} frame(s) of pages that are not part of this checkup were left out`);
+          opened();
           const got = await pool(frames, 2, async (fr) => {
             const id = `f${String(++n).padStart(2, '0')}`;
             try {
@@ -77,30 +107,44 @@ export const designMethods = {
             }
           });
           d.frames.push(...got.filter(Boolean));
+        } else if (link.type === 'picture') {
+          const id = `f${String(++n).padStart(2, '0')}`;
+          const frame = { id, source: 'picture', link: '', name: link.name, ...pictureFrame(link, path.join(d.dir, `${id}-design.png`)) };
+          opened();
+          this.designAct(`Looking at your picture "${link.name}"`);
+          // Without sections the whole page is compared once.
+          frame.sections = await readSections(frame, { signal: this.abort.signal, onEvent: (e) => this.designAct(`${link.name}: ${e.text}`) }).catch((e) => {
+            if (this.abort.signal.aborted) throw e;
+            this.say(`Design picture "${link.name}": sections not found (${redact(e.message)}). The page is compared as a whole.`);
+            return [];
+          });
+          d.frames.push(frame);
         } else {
           for (const [label, width] of [['Desktop', 1440], ['Mobile', 375]]) {
             const id = `f${String(++n).padStart(2, '0')}`;
             this.designAct(`Rendering ${link.type} design at ${width}px`);
             const data = await captureHtmlDesign(link.url, { width, outFile: path.join(d.dir, `${id}-design.png`) });
+            opened();
             const base = (data.title || new URL(link.url).hostname).replace(/\s*[|–-]\s*(Claude|ChatGPT).*$/i, '').slice(0, 50);
             d.frames.push({ id, source: link.type, link: link.url, name: `${base} – ${label}`, designScale: 1, ...data });
           }
         }
       } catch (e) {
         if (this.abort.signal.aborted) return;
-        d.errors.push(`${link.url}: ${redact(e.message)}`);
-        this.say(`Design link failed: ${link.url}: ${redact(e.message)}`);
+        d.errors.push(`${link.url ? `${link.url}: ` : ''}${redact(e.message)}`);
+        this.say(`Design failed: ${link.url || link.name}: ${redact(e.message)}`);
       }
     }
     this.designAct('');
     if (!d.frames.length) {
-      d.status = 'failed';
-      this.notes.push(`Design comparison skipped: no design could be read. ${d.errors.join(' · ')}`);
-      this.setPhase('design', { status: 'skipped', progress: 100, detail: 'No design could be read' });
+      d.status = 'unreadable';
+      this.setPhase('design', { status: 'running', progress: 2, detail: 'I could not open the design. Waiting for your answer' });
+      this.changed();
+      opened();
       return;
     }
     for (const e of d.errors) this.notes.push(`Design: ${e}`);
-    d.mappings = d.frames.map((f) => ({ id: f.id, include: true, template: guessTemplate(f.name), sure: !!matchTemplate(f.name), path: '', device: deviceForWidth(f.width), width: f.width }));
+    d.mappings = mapFrames(d.frames, pages);
     if (d.mappings.every((m) => m.sure)) {
       // Every frame name says which page it is: no question needed.
       d.status = 'confirmed';
@@ -113,6 +157,50 @@ export const designMethods = {
       this.setPhase('design', { progress: 45, detail: `Which store page is each design? ${unsure} frame(s) need your answer` });
       this.say(`${unsure} design frame name(s) do not say which page they are. Pick the page in the dashboard; checks keep running meanwhile.`);
     }
+    this.changed();
+  },
+
+  /**
+   * Waits for the design, and for a person's answer when it cannot be read.
+   * first: only until the first design opens, before the tests start.
+   */
+  async designReady({ first = false } = {}) {
+    const d = this.design;
+    for (;;) {
+      let timer;
+      if (first) await Promise.race([this._designOpen, this.designFetch, new Promise((r) => (timer = setTimeout(r, OPEN_WAIT)))]);
+      else await this.designFetch;
+      clearTimeout(timer);
+      this.check();
+      if (d.status !== 'unreadable') return;
+      this.act('Waiting for your answer about the design');
+      await new Promise((resolve, reject) => {
+        this._designAnswer = resolve;
+        this.abort.signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true });
+      });
+      this.act('');
+    }
+  },
+
+  /** The person's answer to "I can't open your design": { action: 'link' | 'pictures' | 'skip' }. */
+  answerDesign({ action, designs, pictures } = {}) {
+    const d = this.design;
+    if (d.status !== 'unreadable') throw new Error('This question is already answered.');
+    if (action === 'skip') {
+      d.status = 'failed';
+      this.notes.push(`Your design was not compared: I could not read it, and you chose to go on without it. ${reasons(d)}`);
+      this.setPhase('design', { status: 'skipped', progress: 100, detail: 'Skipped by you' });
+    } else {
+      const links = action === 'pictures' ? pictureLinks(pictures) : parseDesignLinks(designs);
+      if (!links.length) throw new Error(action === 'pictures' ? 'Choose a picture first.' : 'Paste a link first.');
+      d.links = links;
+      if (action === 'pictures') Object.assign(this.input, { designs: '', pictures: links.map((l) => l.id) });
+      else Object.assign(this.input, { designs: String(designs).trim(), pictures: [] });
+      this.designFetch = this.fetchDesigns();
+    }
+    this._designAnswer?.();
+    this._designAnswer = null;
+    this.saveNow();
     this.changed();
   },
 
@@ -150,11 +238,16 @@ export const designMethods = {
   /** Main pipeline step after the scan. */
   async designPhase() {
     const d = this.design;
+    if (d.links.length && this.partial) {
+      this.notes.push('Your design was not compared: Shopify blocked Narad.');
+      this.setPhase('design', { status: 'skipped', progress: 100, detail: 'Shopify blocked Narad' });
+      return;
+    }
     if (!d.links.length) {
       this.setPhase('design', { status: 'skipped', progress: 100, detail: 'No design links' });
       return;
     }
-    await this.designFetch;
+    await this.designReady();
     if (d.status === 'failed' || !d.frames.length) return;
     if (d.status === 'mapping') {
       this.setPhase('design', { detail: 'Waiting for you to confirm the frame → page mapping' });
@@ -306,6 +399,8 @@ export const designMethods = {
       auto: !!d.auto,
       activity: d.activity || '',
       errors: d.errors,
+      why: reasons(d),
+      link: d.links.filter((l) => l.url).map((l) => l.url).join('\n'),
       frames: d.frames.map((f) => ({ id: f.id, name: f.name, source: f.source, width: f.width, height: f.height, thumb: url(f.png) })),
       mappings: d.mappings,
       templates: TEMPLATE_KEYS,

@@ -11,6 +11,7 @@ import { loadStore } from './lib/config.js';
 import { finding, readFindingsDir, mergeFindings, settleRepeats, countFindings, isUncertain, areaScore, AREAS, SEVERITIES, SCORE_FORMULA, REPEAT_MARK } from './lib/findings.js';
 import { latestRunDir, writeJson } from './lib/state.js';
 import { redact, redactDeep } from './lib/redact.js';
+import { REFUSED_LIMIT } from './lib/store-fetch.js';
 
 const readJson = (f, fb = null) => {
   try {
@@ -150,7 +151,11 @@ export function buildReport(runDir) {
   // a check that did not run must not look like a clean 100.
   const stepFailed = (name) => !!meta.steps?.[name] && meta.steps[name].status !== 'ok';
   const missing = (file) => !fs.existsSync(path.join(raw, file));
-  const browserIncomplete = stepFailed('playwright') || missing('playwright.json') || !pw.totals.total;
+  // The store stopped letting us in (tests/support/fixtures.js): the few tests before that say nothing
+  // about a whole area, so no browser area gets a score.
+  const refusedPages = missing('refused-pages.txt') ? 0 : fs.readFileSync(path.join(raw, 'refused-pages.txt'), 'utf8').split('\n').filter(Boolean).length;
+  const blocked = refusedPages >= REFUSED_LIMIT ? { done: pw.totals.passed + pw.totals.failed + pw.totals.flaky, total: pw.totals.total } : null;
+  const browserIncomplete = stepFailed('playwright') || missing('playwright.json') || !pw.totals.total || !!blocked;
   const incomplete = {
     functional: browserIncomplete || pathRefused,
     design: browserIncomplete,
@@ -188,10 +193,12 @@ export function buildReport(runDir) {
     finished_at: meta.finished_at,
     scopes: meta.scopes,
     devices: meta.devices,
+    ...(meta.pages ? { pages: meta.pages } : {}),
     steps: meta.steps,
     bad_finding_lines: recorded.badLines || 0,
     urls: urls.templates,
     not_tested: notTested,
+    blocked,
     setup_notes: setup,
     discovery_notes: urls.notes || [],
     playwright: pw.totals,

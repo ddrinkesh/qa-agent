@@ -76,7 +76,7 @@ npm run install-launcher        # adds `qa` (~/.local/bin) and the desktop icon
 qa                              # this PC only: http://localhost:4317/
 ```
 
-If the dashboard is already running, `qa` only opens the browser. On first start it installs missing npm packages and Chromium.
+If the dashboard is already running, `qa` only opens the browser. If that one was started before an update (`git pull`), `qa` closes it and starts the new version, unless a checkup is open in it. On first start it installs missing npm packages and Chromium.
 
 **This PC only:**
 - The dashboard listens on `127.0.0.1` over plain HTTP. Other computers cannot reach it, so there are no accounts or logins.
@@ -84,6 +84,8 @@ If the dashboard is already running, `qa` only opens the browser. On first start
 - On first open the dashboard asks for your name, once. It is saved in `.qa-state/dashboard/profile.json` and shown as "Started by" on runs. Change it any time with the name button in the top bar. Until a name is set, the system user name is used.
 - Every run, approval, push, stop and name change is logged in `.qa-state/dashboard/audit.log`, with that name.
 - One QA run at a time.
+
+**Blocked by Shopify's bot protection** (HTTP 429/430): after 3 refused pages the engine stops and `report.json` has `blocked: { done, total }` and no browser scores. The dashboard then makes no report and asks for the store's "Crawler access" signature (Shopify admin → Online Store → Preferences). It is saved as `<STORE>_CRAWLER_SIGNATURE_INPUT`, `<STORE>_CRAWLER_SIGNATURE` and `<STORE>_CRAWLER_DOMAIN` in the local env file, and `scripts/lib/store-key.js` adds it only to requests to the store's own address. "Report what I have" makes a report marked as not complete. Narad never tries to get around the protection in another way.
 
 **Setup check** (the light at the top right: "Ready to check" or "1 thing to set up") shows what this PC needs: Node, Chromium, Shopify CLI, Claude login, git, optional `gh`, and Figma (tested on request). Logins to Shopify, Claude, git and Figma happen once, on each PC.
 
@@ -147,6 +149,9 @@ If the browser loses the dashboard, a banner says it is reconnecting, and that p
 
 Paste design links in the start form, one per line:
 - **Figma:** a page or frame link with `node-id` (right-click → Copy link to selection). It is read through the Figma MCP of your Claude Code login (`plugin:figma`). Headless Claude runs with `ENABLE_CLAUDEAI_MCP_SERVERS=false`: otherwise a claude.ai Figma connector that is not authorized hides the plugin server. Claude lists the frames and returns, per frame, a screenshot URL, the sections (direct children with y and height) and text styles. The dashboard downloads the PNG itself.
+- **Pictures:** PNG, JPG or WebP (the page turns them into PNG), at most 10, kept in `.qa-state/designs` for 7 days. Size and screen come from the width (`pictureScale` in `scripts/design/pictures.js`). Claude reads where the sections start, so each section is compared on its own. Fonts and sizes are not checked from a picture.
+- **Design cannot be read:** the checkup opens the design before the tests. When nothing opens, the status is `unreadable` and the page asks: pictures, another link, or go on without (`/api/design-answer`). A design that takes longer than 90 seconds to open does not hold the tests; the question then comes during the run.
+- **Some pages only:** "On which pages?" on the last step, also set by a request like "Home page only". The engine gets `--pages home,cart`; `scripts/lib/pages.js` says which tests need which pages. A new test needs a line there (the self-test checks it). Code checks always read the whole theme.
 - **Claude artifact / ChatGPT canvas / any public prototype URL:** rendered in Chromium at 1440px and 375px. The design iframe is pinned to the target width and its full height. Layout and text styles come from the DOM.
 
 Steps:
@@ -172,7 +177,7 @@ In Claude Code (full flow with triage, Figma/UX review and final report):
 
 Engine only (no Claude):
 ```bash
-npm run qa -- --store <store> [--scope all|functional,design,ux,a11y,seo,speed,code,security] [--theme <id>] [--devices mobile,desktop]
+npm run qa -- --store <store> [--scope all|functional,design,ux,a11y,seo,speed,code,security] [--theme <id>] [--devices mobile,desktop] [--pages home,product]
 ```
 Output: `results/<store>/<run>/report.md` (draft), `report.json`, `raw/`, `screenshots/`, `playwright-report/`.
 
@@ -194,7 +199,7 @@ Single tools:
 | `npm run selftest` / `npm run selftest:e2e` | Unit tests / mock store with planted bugs |
 | `npm run selftest:browser` | Design compare, dashboard screens, special requests and speed runs in a real browser |
 | `npm run selftest:clean` | A correct custom theme gives no functional, design or ux finding |
-| `npm run selftest:refused` | A store that answers 429 gives "not tested", never a finding about the store |
+| `npm run selftest:refused` | A store that answers 429 gives "not tested" and `blocked` in `report.json`, never a finding about the store or a score |
 | `npm run selftest:writes` | Login, design capture, "after" screenshots and Lighthouse never write to the store |
 
 ## How the rules are enforced (not only written)

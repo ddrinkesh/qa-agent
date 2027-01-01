@@ -122,7 +122,7 @@ code { font-size: .88em; background: var(--tint); border-radius: 2px; padding: 2
 .totals { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 22px; font-weight: 600; } .totals li { display: flex; align-items: center; gap: 8px; }
 .where { margin: 20px 0 24px; color: var(--sub); max-width: 46ch; } .where b { color: var(--fg); font-weight: 600; overflow-wrap: anywhere; }
 .steps li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; border-top: 1px solid var(--rule); padding: 8px 0; color: var(--sub); }
-.steps li.done { color: var(--fg); } .steps li.running { color: var(--now); font-weight: 700; } .steps li.error { color: var(--red); } .steps .t { white-space: nowrap; } .steps small { display: block; flex: 1 0 100%; font-size: 15px; font-weight: 500; color: var(--sub); }
+.steps li.done { color: var(--fg); } .steps li.running { color: var(--now); font-weight: 700; } .steps li.error { color: var(--red); } .steps .t { white-space: nowrap; } .steps .why { color: var(--amber); font-weight: 700; } .steps small { display: block; flex: 1 0 100%; font-size: 15px; font-weight: 500; color: var(--sub); }
 .feed { max-height: 430px; overflow-y: auto; scrollbar-width: thin; } .feed li { border-top: 1px solid var(--rule); padding: 9px 0; line-height: 1.35; animation: in .4s var(--out); } .feed li b { display: block; font-size: 15px; } .feed li small { display: block; color: var(--sub); font-size: 15px; }
 .note { color: var(--sub); font-size: 15px; margin-bottom: 8px; }
 .nowline { display: flex; gap: 10px; align-items: center; font-weight: 600; margin: 4px 0 12px; } .nowline.idle .light { background: var(--edge); } .nowline .light { align-self: flex-start; margin-top: 7px; } #nowTxt { min-width: 0; overflow-wrap: anywhere; }
@@ -135,6 +135,8 @@ details.tech { margin-top: 28px; } details.tech .console { margin-top: 10px; } .
 
 /* ---------- design question ---------- */
 .question { border: 2px solid var(--blue); border-radius: 3px; padding: 24px; margin-bottom: 38px; } .question h2 { margin-bottom: 4px; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 34px; margin-top: 20px; } .ways > div { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; border-top: 1px solid var(--rule); padding-top: 14px; } .ways p { color: var(--sub); flex: 1; } .ways input { min-height: 44px; }
+.pics:not(:empty) { margin-top: 12px; } .pics li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; border-top: 1px solid var(--rule); padding: 9px 0; } .pics b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pics span { color: var(--sub); } .pics + .btn { margin-top: 12px; } .pagenote { margin-top: 9px; } .pagenote:empty { display: none; }
 .frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 22px; margin-top: 18px; }
 .frame { display: grid; grid-template-columns: 96px 1fr; gap: 16px; transition: opacity .2s; } .frame.off { opacity: .55; } .frame .thumb { height: 130px; border-radius: 3px; border: 1.5px solid var(--edge); background: #fff center top / cover no-repeat; } .frame.unsure .thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
 .frame .meta { display: grid; gap: 7px; min-width: 0; align-content: start; } .frame .meta small { color: var(--sub); font-size: 15px; }
@@ -168,7 +170,7 @@ details.tech { margin-top: 28px; } details.tech .console { margin-top: 10px; } .
 input[type=text], input[type=password], textarea, select { width: 100%; min-height: 50px; padding: 11px 15px; border-radius: 3px; border: 1.5px solid #fff; background: #fff; color: var(--ink); font-weight: 500; caret-color: var(--blue); transition: border-color .16s; } .sheet input[type=text], .sheet select, .modal input[type=text] { border-color: #7080A8; } input::placeholder, textarea::placeholder { color: #5A6A94; opacity: 1; } textarea { resize: vertical; }
 select { min-height: 44px; appearance: none; padding-right: 42px; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2323459F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--edge); outline-offset: 2px; border-radius: 3px; } .sheet input:focus-visible, .sheet select:focus-visible, .modal input:focus-visible { outline-color: var(--blue); }
-.step > input[type=text], #storePw, #yourName { min-height: 60px; font-size: 18px; }
+.step > input[type=text], #storePw, #keySig, #yourName { min-height: 60px; font-size: 18px; }
 .lbl { display: block; font-weight: 600; margin-bottom: 8px; } .lbl.gap { margin-top: 24px; }
 .recog { min-height: 27px; margin-top: 8px; font-weight: 600; display: flex; gap: 8px; align-items: center; color: var(--sub); } .recog.ok { color: var(--ok); } .recog.bad { color: var(--amber); }
 .suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; } .suggest button { border: 1.5px solid var(--edge); border-radius: 3px; padding: 7px 13px; font-weight: 600; transition: background .16s; } .suggest button:hover { background: var(--tint); }
@@ -229,7 +231,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   .legend, .legend.pages, .legend.five { grid-template-columns: 1fr 1fr; gap: 10px 14px; } .legend.three { grid-template-columns: 1fr; }
   .sheet > .in { padding: 30px 18px 48px; } .cols { grid-template-columns: minmax(0, 1fr); }
   .rows { display: block; } .proj { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 20px; } .proj .acts { flex-wrap: wrap; grid-column: 1 / -1; justify-content: flex-start; } .proj .res { justify-self: end; }
-  .choices, .grid2, .how { grid-template-columns: 1fr; } .pause-map { columns: 1; }
+  .choices, .grid2, .how, .ways { grid-template-columns: 1fr; } .pause-map { columns: 1; }
   .summary > div { grid-template-columns: 24px minmax(0, 1fr) auto; } .summary span { grid-column: 2; grid-row: 2; }
   .pcard { grid-template-columns: minmax(0, 1fr); gap: 14px; } .pcard .shot { aspect-ratio: 16 / 9; } .pcard .shot.noimg { display: none; } .pcard .side { grid-column: 1; } .pcard::before { inset: 0 -10px; } .kv { grid-template-columns: 1fr; }
   .barrow { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .barrow .meter { grid-column: 1 / -1; grid-row: 2; }
@@ -275,6 +277,8 @@ const choices = {
     // A store's own requests are asked for again and again: they are there next time, ready to change.
     W.requests = c?.requests ?? past?.requests ?? RECENT.find((p) => hostOf(p.store) === hostOf(store))?.requests ?? '';
     W.kept = !!W.requests;
+    W.pages = []; W.pagesSaid = ''; pagesFromText();
+    if (past?.pages?.length) W.pages = past.pages.filter((k) => PAGE_LABEL[k]);
   },
 };
 const $ = (id) => document.getElementById(id);
@@ -335,6 +339,38 @@ const WHY_NONE = { content: 'Store content: change it in Shopify admin.', app: '
 const DEVICE = { 'mobile-chromium': 'Phone', mobile: 'Phone', 'tablet-chromium': 'Tablet', tablet: 'Tablet', 'laptop-chromium': 'Laptop', laptop: 'Laptop', 'desktop-chromium': 'Big screen', desktop: 'Big screen' };
 const DEVICES = [['mobile', 'smartphone', 'Phone'], ['tablet', 'tablet', 'Tablet'], ['laptop', 'laptop', 'Laptop'], ['desktop', 'monitor', 'Big screen']];
 
+// The kinds of pages a checkup can be limited to (scripts/lib/pages.js), with the words people use for them.
+const PAGES = [['home', 'Home page', /\b(home ?page|home|landing page)\b/], ['collection', 'Collection page', /\b(collections?|category|categories)\b/], ['product', 'Product page', /\b(products?|pdp)\b/], ['cart', 'Cart and checkout', /\b(cart|checkout)\b/], ['search', 'Search page', /\bsearch\b/], ['page', 'Content page', /\b(content|about( us)?|contact( us)?|faqs?)\b/], ['blog', 'Blog post', /\b(blogs?|articles?)( posts?)?\b/], ['not_found', '“Page not found” page', /\b(404|not found)\b/]];
+const PAGE_LABEL = Object.fromEntries(PAGES);
+const FILLER = /\b(please|pls|check|test|review|qa|do|run|look|at|see|only|just|the|a|an|this|these|my|our|on|in|for|of|and|pages?|store|site|website|now|want|need|to|i|we|you|it|full|all|complete|completely)\b/g;
+/** "Check Home page only" says where to look, it is not a test: [page keys], or null for anything else. */
+function onlyPages(text) {
+  let s = ` ${text.toLowerCase()} `;
+  if (!/\b(only|just)\b/.test(s)) return null;
+  const keys = PAGES.filter(([, , re]) => { const hit = re.test(s); s = s.replace(new RegExp(re, 'g'), ' '); return hit; }).map(([k]) => k);
+  return keys.length && !/[\p{L}\p{N}]/u.test(s.replace(FILLER, ' ')) ? keys : null;
+}
+/** What the person wrote, as { pages, requests }. "Home page only, the slider must move" is both. */
+function readRequests(text) {
+  const pages = new Set(), requests = [];
+  for (const line of requestLines(text)) {
+    const whole = onlyPages(line);
+    const parts = whole ? [] : line.split(/(?<=[.;,!])\s+/);
+    const limits = parts.length > 1 ? parts.filter((p) => /\bpages?\b|\bhome/i.test(p) && onlyPages(p)) : [];
+    for (const k of whole || limits.flatMap(onlyPages)) pages.add(k);
+    const rest = parts.filter((p) => !limits.includes(p)).join(' ');
+    if (rest) requests.push(rest);
+  }
+  return { pages: PAGES.map(([k]) => k).filter((k) => pages.has(k)), requests };
+}
+/** The pages named in the text are switched on, once: what the person changes by hand after that stays. */
+function pagesFromText() {
+  const { pages } = readRequests(W.requests), said = pages.join();
+  if (said === W.pagesSaid) return;
+  W.pagesSaid = said; W.pages = pages;
+}
+const pageList = (keys) => keys.map((k) => PAGE_LABEL[k]).join(', ').replace(/, ([^,]*)$/, ' and $1');
+
 let ME = null;
 let S = { status: 'idle' };
 let HEALTH = null;
@@ -342,7 +378,7 @@ let RECENT = [];
 let view = 'home';
 let away = ['#home', '#new'].includes(location.hash); // on Home or in the wizard, although a checkup may be open
 let live = false; // the server has told us its state
-const W = { step: 0, store: '', repo: '', report: false, design: null, designs: '', requests: '', scopes: [...START_SCOPES], devices: ['mobile', 'tablet', 'desktop'], branch: '', config: '', triage: true };
+const W = { step: 0, store: '', repo: '', report: false, design: null, designs: '', pictures: [], requests: '', pages: [], pagesSaid: '', scopes: [...START_SCOPES], devices: ['mobile', 'tablet', 'desktop'], branch: '', config: '', triage: true };
 const selected = new Set();
 let seeded = null;
 let filter = 'all';
@@ -1317,6 +1353,7 @@ function paint(html, first) {
 
 // ---------- helpers ----------
 async function api(url, body) {
+  if (['/api/start', '/api/resume'].includes(url)) await sameVersion();
   const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qa-csrf': ME?.csrf || '' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Something went wrong (${r.status})`);
@@ -1461,6 +1498,28 @@ const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good mor
 const plural = (n, word, more = `${word}s`) => `${n} ${n === 1 ? word : more}`;
 
 // ---------- start ----------
+// This page is read from disk each time, Narad itself only once, when it starts. After an update the
+// page is new and Narad old: it would ignore new choices. A Narad from before this check says nothing.
+const isCurrent = (me) => me.outdated === false;
+const busyNow = () => fetch('/api/state').then((r) => r.json()).then((s) => ['running', 'fixing', 'awaiting_approval'].includes(s.status), () => false);
+async function sameVersion() {
+  const me = await fetch('/api/me').then((r) => r.json()).catch(() => null);
+  if (!me || isCurrent(me)) return;
+  location.reload();
+  throw new Error('I was updated. Starting again…');
+}
+async function startAgain() {
+  ['topRight', 'tabs'].forEach((id) => $(id).classList.add('hidden'));
+  const alone = await api('/api/restart', {}).then(() => true, () => false);
+  paint(stage({ scene: { kind: 'solo', dead: alone ? 0 : 1, mood: alone ? 'think' : 'worry', key: 'update' }, cls: 'full' }, alone
+    ? '<h1>I was updated. Starting again…</h1><p class="lead"><span class="spin"></span> This takes a few seconds.</p>'
+    : `<h1>I was updated. Please start me again.</h1><p class="lead">An old Narad is still running on this computer. It does not know the new things on this page.</p>
+      <div class="todo"><div><span>Double-click the <b>Narad</b> icon, or type <code>qa</code> in a terminal. The old one closes by itself.</span></div><div><span>Wait here. This page goes on by itself.</span></div></div>`), true);
+  const wait = setInterval(async () => {
+    const me = await fetch('/api/me').then((r) => r.json()).catch(() => null);
+    if (me && isCurrent(me)) { clearInterval(wait); location.reload(); }
+  }, 1000);
+}
 async function boot() {
   const r = await fetch('/api/me').then((x) => x.json()).catch(() => null);
   if (!r?.csrf) {
@@ -1470,6 +1529,7 @@ async function boot() {
     return;
   }
   ME = r;
+  if (!isCurrent(ME) && !(await busyNow())) return startAgain();
   if (!ME.named) return askName();
   $('topRight').classList.remove('hidden'); $('tabs').classList.remove('hidden');
   $('nameTxt').textContent = ME.user;
@@ -1547,11 +1607,14 @@ async function loadHealth(figma) {
   if (current === 'home') render(true);
 }
 const storeName = () => hostOf(S.domain || S.input?.store || '').replace('.myshopify.com', '');
+/** The design needs an answer: which page it is, or what to do because it cannot be read. */
+const designAsks = () => ['mapping', 'unreadable'].includes(S.design?.status);
 /** An open checkup, as [light, text]: shown in the tab, the badge and on Home. null = none, or finished. */
 function runState() {
-  if (['running', 'fixing'].includes(S.status)) return S.design?.status === 'mapping' ? ['wait', 'Waiting for your answer', 'Your turn'] : ['run', S.status === 'fixing' ? `Fixing ${storeName()}…` : `Checking ${storeName()}…`, S.status === 'fixing' ? 'Fixing' : 'Checking'];
+  if (['running', 'fixing'].includes(S.status)) return designAsks() ? ['wait', 'Waiting for your answer', 'Your turn'] : ['run', S.status === 'fixing' ? `Fixing ${storeName()}…` : `Checking ${storeName()}…`, S.status === 'fixing' ? 'Fixing' : 'Checking'];
   if (S.status === 'awaiting_approval') return ['wait', 'Waiting for you to pick fixes', 'Your turn'];
   if (S.askPassword) return ['wait', 'Waiting for the store password', 'Your turn'];
+  if (S.askKey) return ['wait', 'Shopify stopped me', 'Your turn'];
   if (S.status === 'interrupted') return ['wait', 'Checkup paused', 'Paused'];
   return null;
 }
@@ -1742,10 +1805,44 @@ function renderHome(first) {
   $('app').querySelectorAll('[data-again]').forEach((b) => (b.onclick = async () => {
     const p = RECENT[Number(b.dataset.again)];
     if (!(await mayStart())) return;
-    Object.assign(W, { store: p.store, repo: p.repo, report: !!p.reportOnly, designs: p.designs || '', design: !!p.designs, config: p.config || '', branch: p.branchIn || '', step: 4 });
+    Object.assign(W, { store: p.store, repo: p.repo, report: !!p.reportOnly || !p.repo, designs: p.designs || '', design: !!p.designs, pictures: [], config: p.config || '', branch: p.branchIn || '', step: 4 });
     choices.load(p.store, p);
     view = 'wizard'; render(true);
   }));
+}
+
+// ---------- pictures of a design ----------
+const picRows = () => W.pictures.map((p) => `<li><b>${esc(p.name)}</b><span>${esc(DEVICE[p.device] || '')}, ${p.width} px wide</span><button type="button" class="linkish" data-drop="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join('');
+/** One picture to this PC's Narad, as PNG: { id, name, width, device }. */
+async function sendPicture(file) {
+  let blob = file;
+  if (file.type !== 'image/png') {
+    const bmp = await createImageBitmap(file).catch(() => { throw new Error(`I can’t open “${file.name}”. Use a PNG or JPG picture.`); });
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
+    blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    if (!blob) throw new Error(`“${file.name}” is too big. Export it at 1x.`);
+  }
+  const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(new Error(`I can’t read “${file.name}”.`)); r.readAsDataURL(blob); });
+  return post('/api/design-picture', { name: file.name, data });
+}
+/** Opens the file window; each picture goes to add(). Resolves when all are there. */
+function choosePictures(button, add) {
+  return new Promise((done) => {
+    const inp = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, id: 'picFile', hidden: true });
+    $('picFile')?.remove();
+    document.body.append(inp);
+    inp.oncancel = () => done(0);
+    inp.onchange = async () => {
+      const text = button.innerHTML;
+      button.disabled = true; button.innerHTML = '<span class="spin"></span> Reading…';
+      let n = 0;
+      for (const f of inp.files) try { add(await sendPicture(f)); n++; } catch (e) { toast(e.message); }
+      button.disabled = false; button.innerHTML = text; inp.remove();
+      done(n);
+    };
+    inp.click();
+  });
 }
 
 // ---------- wizard ----------
@@ -1757,7 +1854,7 @@ const requestLines = (v) => [...new Set(String(v || '').split('\n').map((l) => l
 const themeIn = (v) => /[?&]preview_theme_id=(\d{6,})|^(?:https?:\/\/)?admin\.shopify\.com\/.*\/themes\/(\d{6,})/i.exec(String(v).trim())?.slice(1).find(Boolean) || '';
 /** Code health reads the theme code: not possible in a report without it. */
 const canCheck = (k) => !(W.report && k === 'code');
-const storeOk = (v) => /^[a-z0-9][a-z0-9-]*(\.myshopify\.com)?$|^(https?:\/\/)?(admin\.shopify\.com\/store\/[a-z0-9-]+|[a-z0-9-]+(\.[a-z0-9-]+)+)(\/.*)?$/i.test(String(v).trim());
+const storeOk = (v) => /^[a-z0-9][a-z0-9-]*(\.myshopify\.com)?$|^(https?:\/\/)?(admin\.shopify\.com\/store\/[a-z0-9-]+|[a-z0-9-]+(\.[a-z0-9-]+)+)([/?#].*)?$/i.test(String(v).trim());
 const repoOk = (v) => /^(https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+|git@[\w.-]+:[\w.-]+\/[\w.-]+)/.test(String(v).trim());
 function renderWizard(first) {
   const s = W.step;
@@ -1787,31 +1884,39 @@ function renderWizard(first) {
     [title, lead] = ['Should I compare the store with a design?', 'Optional. I can check it pixel by pixel against Figma or an AI-made design.'];
     body = `<div class="choices">
         <button type="button" class="choice ${W.design === false ? 'on' : ''}" aria-pressed="${W.design === false}" data-design="no">${ic('store', 26)}<b>No, just check the store</b><span>Bugs, speed, phones, Google and safety.</span></button>
-        <button type="button" class="choice ${W.design === true ? 'on' : ''}" aria-pressed="${W.design === true}" data-design="yes">${ic('pencil-ruler', 26)}<b>Yes, compare with a design</b><span>Figma, Claude or ChatGPT links.</span></button>
+        <button type="button" class="choice ${W.design === true ? 'on' : ''}" aria-pressed="${W.design === true}" data-design="yes">${ic('pencil-ruler', 26)}<b>Yes, compare with a design</b><span>Figma, Claude or ChatGPT links, or pictures.</span></button>
       </div>
       <div id="designBox" class="${W.design === true ? '' : 'hidden'}">
         <label class="lbl gap" for="wDesigns">Design links (one per line)</label>
         <textarea id="wDesigns" rows="3" placeholder="https://www.figma.com/design/…?node-id=12-345">${esc(W.designs)}</textarea>
         <ol class="how3"><li>Open the design in Figma</li><li>Right-click the page or frame</li><li>“Copy link to selection”, paste here</li></ol>
         <div class="helper">${ic('image')}<span>Name Figma frames after the page (“Home”, “Product”, “Cart”) and I’ll match them by myself.</span></div>
+        <p class="lbl gap">Or give me pictures</p>
+        <p class="muted">If Figma doesn’t let me read the file: select the page, Export, PNG, 1x. One picture per page. I compare how it looks; exact fonts and sizes need the link.</p>
+        <ul class="pics" id="picList">${picRows()}</ul>
+        <button class="btn" type="button" id="wPics">${ic('image', 20)}Choose pictures</button>
       </div>`;
   } else if (s === 3) {
     [title, lead] = ['Anything special I should test?', 'Optional. Write it in your own words, one request per line.'];
     body = `<label class="lbl" for="wRequests">Your requests for this store</label>
       <textarea id="wRequests" rows="6" aria-describedby="wRecog" placeholder="The size chart opens on the product page and shows cm and inches&#10;Buy 2 shirts: the 10% discount shows in the cart&#10;On the phone, the menu closes when I tap outside it">${esc(W.requests)}</textarea>
       <div class="recog" id="wRecog" role="status"></div>
-      <div class="helper">${ic('mouse-pointer-click')}<span>I try each one myself in a real browser, on the screens you pick, and show you the result with a screenshot. Say what should happen, so I know what is right.</span></div>
+      <div class="helper">${ic('mouse-pointer-click')}<span>I try each one myself in a real browser, on the screens you pick, and show you the result with a screenshot. Say what should happen, so I know what is right. Only some pages? Write “Home page only”.</span></div>
       <div class="helper">${ic('shield-check')}<span>I never place orders, send forms or log in as a customer.${W.report && !themeIn(W.store) ? ' On the live site I also put nothing in the cart.' : ''} Please don’t write passwords here.</span></div>`;
   } else {
-    const designN = W.design ? W.designs.split('\n').filter((l) => l.trim()).length : 0;
+    const designN = W.design ? W.designs.split('\n').filter((l) => l.trim()).length : 0, picN = W.design ? W.pictures.length : 0;
+    const asked = readRequests(W.requests).requests;
     [mood, title, lead] = ['happy', 'All set! Here’s the plan.', `${pastTime()}You can close this page: I keep working and you can come back.`];
     const tile = (attr, k, icon, label, on) => `<button type="button" class="tile ${on ? 'on' : ''}" aria-pressed="${on}" data-${attr}="${esc(k)}">${ic(icon, 20)}${esc(label)}${ic('check', 20)}</button>`;
     const row = (icon, name, val, go) => `<div>${ic(icon)}<b>${name}</b><span>${esc(val)}</span><button type="button" class="linkish" data-go="${go}" aria-label="Change ${name.toLowerCase()}">Change</button></div>`;
     body = `<div class="summary">
-        ${row('store', 'Store', hostOf(W.store), 0)}${W.report ? row('file-text', 'Report only', themeIn(W.store) ? `Theme ${themeIn(W.store)}, no fixes` : 'Live site, no fixes', 1) : row('code-xml', 'Theme code', repoName(W.repo), 1)}${row('pencil-ruler', 'Design', designN ? plural(designN, 'design link') : 'No design comparison', 2)}${row('mouse-pointer-click', 'Your requests', requestLines(W.requests).length ? `${requestLines(W.requests).length} to test` : 'None', 3)}
+        ${row('store', 'Store', hostOf(W.store), 0)}${W.report ? row('file-text', 'Report only', themeIn(W.store) ? `Theme ${themeIn(W.store)}, no fixes` : 'Live site, no fixes', 1) : row('code-xml', 'Theme code', repoName(W.repo), 1)}${row('pencil-ruler', 'Design', [designN && plural(designN, 'design link'), picN && plural(picN, 'picture')].filter(Boolean).join(', ') || 'No design comparison', 2)}${row('mouse-pointer-click', 'Your requests', asked.length ? `${asked.length} to test` : 'None', 3)}
       </div>
       <p class="lbl gap">What should I check?</p>
       <div class="tiles">${SCOPES.filter(canCheck).map((k) => tile('scope', k, AREAS[k]?.[0] || 'check', AREAS[k]?.[1] || k, W.scopes.includes(k))).join('')}</div>
+      <p class="lbl gap">On which pages?</p>
+      <div class="tiles" id="pageTiles">${tile('page', '', 'store', 'The whole store', !W.pages.length)}${PAGES.map(([k, l]) => tile('page', k, 'file-text', l, W.pages.includes(k))).join('')}</div>
+      <p class="muted pagenote" id="pageNote" role="status"></p>
       <p class="lbl gap">On which screens?</p>
       <div class="tiles">${DEVICES.map(([k, i, l]) => tile('device', k, i, l, W.devices.includes(k))).join('')}</div>
       <details class="dev"><summary>Developer options</summary>
@@ -1825,7 +1930,7 @@ function renderWizard(first) {
   paint(stage({ scene: { kind: 'steps', step: s, mood, key: 'wizard' }, cls: 'full wiz' }, `<h1>${title}</h1><p class="lead">${lead}</p>
     <div class="step" data-key="step${s}">${body}
     <div class="wiz-nav"><button class="btn" id="wBack">${s === 0 ? 'Cancel' : `${ic('arrow-left', 20)}Back`}</button><span class="spacer"></span>
-    ${s < 4 ? `<button class="btn go big" id="wNext">${(s === 2 && W.design === null) || (s === 3 && !requestLines(W.requests).length) ? 'Skip' : 'Next'}${ic('arrow-right', 20)}</button>` : `<button class="btn go big" id="wStart">Start the checkup</button>`}</div></div>`,
+    ${s < 4 ? `<button class="btn go big" id="wNext">${(s === 2 && W.design === null) || (s === 3 && !W.requests.trim()) ? 'Skip' : 'Next'}${ic('arrow-right', 20)}</button>` : `<button class="btn go big" id="wStart">Start the checkup</button>`}</div></div>`,
   { legend: `<ol class="legend five">${STEPS.map((l, i) => `<li class="${i === s ? 'cur' : i < s ? 'done' : 'wait'}" data-key="s${i}" data-part="${stops[i]}"${i === s ? ' aria-current="step"' : ''}><span class="no">${i < s ? ic('check', 16) : i + 1}</span>${i < s ? `<button class="linkish" type="button" data-go="${i}" aria-label="Back to ${l}">${l}</button>` : `<b>${l}</b>`}</li>`).join('')}</ol>` }), first);
   if (wizStep !== s) { wizStep = s; pluck(0.9); }
   wireWizard();
@@ -1841,10 +1946,11 @@ function wireWizard() {
   const recog = () => {
     const r = $('wRecog'); if (!r) return;
     if (W.step === 3) {
-      const n = requestLines($('wRequests').value).length;
-      r.className = `recog ${n > MAX_REQUESTS ? 'bad' : n ? 'ok' : ''}`;
-      r.textContent = n > MAX_REQUESTS ? `That is ${n}. I can take ${MAX_REQUESTS} in one checkup.` : n ? `Got it: ${plural(n, 'request')}${W.kept && $('wRequests').value === W.requests ? ', kept from last time' : ''}` : '';
-      $('wNext').firstChild.textContent = n ? 'Next' : 'Skip';
+      const { pages, requests } = readRequests($('wRequests').value), n = requests.length;
+      r.className = `recog ${n > MAX_REQUESTS ? 'bad' : n || pages.length ? 'ok' : ''}`;
+      const got = [pages.length && `I check only the ${pageList(pages)}`, n && plural(n, 'request')].filter(Boolean).join(', and ');
+      r.textContent = n > MAX_REQUESTS ? `That is ${n}. I can take ${MAX_REQUESTS} in one checkup.` : got ? `Got it: ${got}${W.kept && $('wRequests').value === W.requests ? ', kept from last time' : ''}` : '';
+      $('wNext').firstChild.textContent = got ? 'Next' : 'Skip';
       return;
     }
     const [el, ok, good, bad] = W.step === 0 ? [$('wStore'), storeOk, (v) => `Got it: ${hostOf(v)}`, 'That doesn’t look like a store address yet.'] : [$('wRepo'), repoOk, (v) => `Got it: ${repoName(v)}`, 'Paste the full link, starting with https://github.com/…'];
@@ -1865,8 +1971,9 @@ function wireWizard() {
     save();
     if (W.step === 0 && !storeOk(W.store)) return toast('Paste the store’s address first');
     if (W.step === 1 && !W.report && !repoOk(W.repo)) return toast('Paste the GitHub link first, or choose “Report only”');
-    if (W.step === 2) { if (W.design === null) W.design = false; if (W.design && !W.designs.trim()) return toast('Paste at least one design link, or choose “No”'); }
-    if (W.step === 3 && requestLines(W.requests).length > MAX_REQUESTS) return toast(`I can take ${MAX_REQUESTS} requests in one checkup`);
+    if (W.step === 2) { if (W.design === null) W.design = false; if (W.design && !W.designs.trim() && !W.pictures.length) return toast('Paste a design link or choose a picture, or choose “No”'); }
+    if (W.step === 3) pagesFromText();
+    if (W.step === 3 && readRequests(W.requests).requests.length > MAX_REQUESTS) return toast(`I can take ${MAX_REQUESTS} requests in one checkup`);
     if (W.step === 0) choices.load(W.store);
     W.step++; renderWizard();
   };
@@ -1879,6 +1986,24 @@ function wireWizard() {
   a.querySelectorAll('[data-design]').forEach((b) => (b.onclick = () => { save(); W.design = b.dataset.design === 'yes'; renderWizard(); if (W.design) $('wDesigns').focus(); }));
   a.querySelectorAll('[data-scope]').forEach((b) => (b.onclick = () => { const k = b.dataset.scope; W.scopes = W.scopes.includes(k) ? W.scopes.filter((x) => x !== k) : [...W.scopes, k]; b.classList.toggle('on'); b.setAttribute('aria-pressed', W.scopes.includes(k)); }));
   a.querySelectorAll('[data-device]').forEach((b) => (b.onclick = () => { const k = b.dataset.device; W.devices = W.devices.includes(k) ? W.devices.filter((x) => x !== k) : [...W.devices, k]; b.classList.toggle('on'); b.setAttribute('aria-pressed', W.devices.includes(k)); }));
+  const note = () => {
+    a.querySelectorAll('[data-page]').forEach((b) => { const on = b.dataset.page ? W.pages.includes(b.dataset.page) : !W.pages.length; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('pageNote').textContent = !W.pages.length ? '' : `I open only the ${pageList(W.pages)}.${W.scopes.some((k) => k === 'code' || k === 'security') && !W.report ? ' The theme code is always read as a whole.' : ''}`;
+  };
+  if ($('pageNote')) {
+    a.querySelectorAll('[data-page]').forEach((b) => (b.onclick = () => {
+      const k = b.dataset.page;
+      W.pages = !k ? [] : W.pages.includes(k) ? W.pages.filter((x) => x !== k) : PAGES.map(([p]) => p).filter((p) => p === k || W.pages.includes(p));
+      if (W.pages.length === PAGES.length) W.pages = [];
+      note();
+    }));
+    note();
+  }
+  if ($('wPics')) {
+    const list = () => { $('picList').innerHTML = picRows(); $('picList').querySelectorAll('[data-drop]').forEach((b) => (b.onclick = () => { W.pictures = W.pictures.filter((p) => p.id !== b.dataset.drop); list(); })); };
+    list();
+    $('wPics').onclick = () => choosePictures($('wPics'), (p) => { W.pictures.push(p); list(); });
+  }
   $('wBack').onclick = () => { save(); if (W.step === 0) { wizStep = -1; view = 'home'; render(true); } else { W.step--; renderWizard(); } };
   if ($('wNext')) $('wNext').onclick = next;
   if ($('wStart')) $('wStart').onclick = async (e) => {
@@ -1891,8 +2016,9 @@ function wireWizard() {
     b.disabled = true;
     b.innerHTML = '<span class="spin"></span> Starting…';
     try {
-      await post('/api/start', { reportOnly: W.report, repo: W.report ? '' : W.repo, store: W.store, branch: W.report ? '' : W.branch, config: W.config, scopes, devices: W.devices, triage: W.triage, designs: W.design ? W.designs.trim() : '', requests: W.requests.trim() });
+      await post('/api/start', { reportOnly: W.report, repo: W.report ? '' : W.repo, store: W.store, branch: W.report ? '' : W.branch, config: W.config, scopes, devices: W.devices, triage: W.triage, designs: W.design ? W.designs.trim() : '', pictures: W.design ? W.pictures.map((p) => p.id) : [], requests: readRequests(W.requests).requests.join('\n'), pages: W.pages });
       choices.save();
+      W.pictures = [];
       view = 'home'; away = false; selected.clear(); seeded = null; celebrated = null;
     } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Start the checkup'; }
   };
@@ -1952,18 +2078,23 @@ function tourPages() {
 let storySig = '', lastCount = 0;
 function renderStory(first) {
   const cur = (S.phases || []).find((p) => p.status === 'running');
-  const asking = S.design?.status === 'mapping';
+  const asking = designAsks();
+  const testing = (S.phases || []).some((p) => p.key === 'scan' && p.status === 'running');
+  const scanOpen = (S.phases || []).some((p) => p.key === 'scan' && p.status === 'pending');
   const fixing = (S.fixes || []).length > 0;
   const sig = JSON.stringify([S.id, S.status, cur?.key, S.progress, S.eta, S.live?.current, S.live?.pages?.map((p) => [p.status, p.thumb, p.problems]), S.live?.feed?.length, S.fixes?.map((f) => f.status + f.outcome), S.design?.status, S.design?.frames?.length, (S.phases || []).map((p) => p.status + p.detail), S.resumes?.length, S.workers]);
   if (!first && sig === storySig) return;
   storySig = sig;
   if (document.activeElement?.closest?.('#designQ') && !first) return; // don't disturb someone answering
-  const text = asking ? ['I have a quick question for you', `Which store page is each design? ${cur?.key === 'scan' ? 'I keep checking the store meanwhile.' : 'I’ll wait here.'}`] : (S.input?.reportOnly && REPORT_LINES[cur?.key]) || LINES[cur?.key] || ['Working on it…', ''];
+  const text = S.design?.status === 'unreadable' ? ['I can’t open your design', testing ? 'I keep checking the store meanwhile. What should I do about the design?' : scanOpen ? 'I wait for your answer before I start the tests.' : 'I’ll wait here.']
+    : cur?.key === 'design' && scanOpen ? ['Opening your design…', 'I open it before I start the tests.']
+    : asking ? ['I have a quick question for you', `Which store page is each design? ${cur?.key === 'scan' ? 'I keep checking the store meanwhile.' : 'I’ll wait here.'}`] : (S.input?.reportOnly && REPORT_LINES[cur?.key]) || LINES[cur?.key] || ['Working on it…', ''];
   const curPage = S.live?.current && cur?.key === 'scan' ? (S.live.pages || []).find((p) => p.key === S.live.current) : null;
   const count = testCount(cur);
   const title = count && !asking && /browser tests/i.test(cur.detail) ? `Test ${Math.min(count[0], count[1])} of ${count[1]}` : text[0];
   const sub = curPage && !asking ? `Now on the <b>${esc(curPage.label.toLowerCase())}</b>. ${text[1]}` : text[1];
-  const eta = asking && !cur ? 'Waiting for you.' : S.eta ? `About ${S.eta} min left.` : `${stagePct()}% done.`;
+  const only = S.input?.pages?.length ? `, only the ${pageList(S.input.pages)}` : '';
+  const eta = asking && !testing ? 'Waiting for you.' : S.eta ? `About ${S.eta} min left.` : `${stagePct()}% done.`;
   const where = (S.input?.devices || []).map((d) => DEVICE[d]?.toLowerCase()).filter(Boolean);
   const oldLog = $('storyLog');
   const logAtEnd = !oldLog || oldLog.scrollTop + oldLog.clientHeight >= oldLog.scrollHeight - 8;
@@ -1976,7 +2107,7 @@ function renderStory(first) {
   paint(stage({ scene: { ...scene, live: !!cur, mood: asking ? 'ask' : 'think', key: fixing ? 'fixing' : 'scan' }, cls: `tour${asking ? ' asking' : ''}`, marks: runMarks(count) }, `<h1 aria-live="polite">${title}</h1>
       <p class="lead">${sub}</p>
       ${fixing ? '' : `<ul class="totals">${[[t.critical + t.high, 'serious', 'bad'], [t.medium, 'should fix', 'mid'], [t.low, 'small', '']].map(([n, label, c]) => `<li><span class="no ${n ? c : 'nil'}">${n}</span>${label}</li>`).join('')}</ul>`}
-      <p class="where">${fixing ? 'Fixing' : 'Checking'} <b>${esc(storeName())}</b>${!fixing && where.length ? ` on ${where.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : ''}.<br>${eta}</p>
+      <p class="where">${fixing ? 'Fixing' : 'Checking'} <b>${esc(storeName())}</b>${!fixing && where.length ? ` on ${where.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : ''}${fixing ? '' : esc(only)}.<br>${eta}</p>
       <button class="btn" id="stopBtn">Stop this checkup</button>`, { legend: rows, sheet: `${asking ? designQuestion() : ''}${resumedBanner()}
     <div class="cols"><div data-key="steps"><h2>Steps</h2>${stepList()}</div>
       <div data-key="found">${cur?.key === 'requests' ? requestList() : ''}${found}</div>
@@ -1998,12 +2129,16 @@ function resumedBanner() {
 }
 /** Every step: what finished, how long it took, and what is running. */
 function stepList() {
-  const time = (p) => (p.status === 'running' && p.started ? `<span class="t" data-since="${p.started}">${dur(Date.now() - p.started)}</span>` : p.status === 'skipped' ? '<span class="t">Skipped</span>' : p.started && p.ended && p.status !== 'pending' ? `<span class="t">${dur(p.ended - p.started)}</span>` : '<span class="t"></span>');
-  return `<ol class="steps">${(S.phases || []).map((p) => `<li class="${esc(p.status)}" data-key="${esc(p.key)}"><span>${esc(p.label)}</span>${time(p)}${p.detail && ['running', 'error'].includes(p.status) ? `<small>${esc(p.detail)}</small>` : ''}</li>`).join('')}</ol>`;
+  // A design was given but could not be read: that is not a choice to skip it, so say why.
+  const unread = S.design?.status === 'failed' && [...new Set((S.design.errors || []).map((e) => e.replace(/^https?:\/\/\S+: /, '')))].join(' ');
+  const why = (p) => (p.key === 'design' && p.status === 'skipped' && unread ? unread : '');
+  const turn = (p) => p.key === 'design' && designAsks();
+  const time = (p) => (turn(p) ? '<span class="t why">Your turn</span>' : p.status === 'running' && p.started ? `<span class="t" data-since="${p.started}">${dur(Date.now() - p.started)}</span>` : why(p) ? '<span class="t why">Could not read it</span>' : p.status === 'skipped' ? '<span class="t">Skipped</span>' : p.started && p.ended && p.status !== 'pending' ? `<span class="t">${dur(p.ended - p.started)}</span>` : '<span class="t"></span>');
+  return `<ol class="steps">${(S.phases || []).map((p) => `<li class="${esc(p.status)}" data-key="${esc(p.key)}"><span>${esc(p.label)}</span>${time(p)}${why(p) || (p.detail && ['running', 'error'].includes(p.status)) ? `<small>${esc(why(p) || p.detail)}</small>` : ''}</li>`).join('')}</ol>`;
 }
 /** What is happening this second, for people who want to follow the work itself. */
 function workPanel(cur) {
-  const now = S.activity || (cur ? `${cur.label}${cur.detail ? `: ${cur.detail}` : ''}` : S.design?.status === 'mapping' ? 'Waiting for your design answer' : 'Between steps…');
+  const now = S.activity || (cur ? `${cur.label}${cur.detail ? `: ${cur.detail}` : ''}` : designAsks() ? 'Waiting for your design answer' : 'Between steps…');
   const facts = [`<span class="saved" id="savedPill" title="If Narad stops (crash, restart, closed window), it continues from the last saved step.">${savedText()}</span>`, S.memoryMb && `${(S.memoryMb / 1024).toFixed(1)} GB memory free`, S.workers && `${plural(S.workers, 'browser')} at a time`, S.startedAt && `Started ${clock(S.startedAt)}, ${dur(Date.now() - Date.parse(S.startedAt))} ago`].filter(Boolean);
   const tags = [S.domain && `Store <b>${esc(S.domain)}</b>`, S.devTheme && `${S.devTheme.live ? 'Live' : 'Preview'} theme <b>${esc(S.devTheme.id)}</b> (${esc(S.devTheme.role)})`, S.devTheme?.previewUrl && `<a href="${esc(S.devTheme.previewUrl)}" target="_blank" rel="noopener">${S.devTheme.live ? 'Open the store' : 'Open preview'}</a>`, S.branch && `Branch <code>${esc(S.branch)}</code>`, S.user && `Started by <b>${esc(S.user)}</b>`].filter(Boolean);
   return `<section class="hood" data-key="hood"><h2>Under the hood</h2><div class="nowline ${S.activity || cur ? '' : 'idle'}"><span class="light run"></span><span id="nowTxt">${esc(now)}</span></div>
@@ -2053,8 +2188,17 @@ function fixRow(f, n, num = false) {
   return `<li data-key="x${n}"${num ? ` data-part="f${n}" class="${at}"` : ''}>${num ? `<span class="no">${at === 'done' ? ic('check', 16) : n + 1}</span>` : `<span class="${cls}">${icon ? ic(icon) : '<span class="spin"></span>'}</span>`}<div><b>${esc(f.plain || f.title)}</b><small>${esc(txt)}${f.summary && st !== 'working' && st !== 'no_change' ? `. ${esc(f.summary)}` : ''}</small></div></li>`;
 }
 const TPL = { home: 'Home page', collection: 'Collection page', list_collections: 'All collections', product: 'Product page', cart: 'Cart', search: 'Search', page: 'Content page', blog_article: 'Blog article', not_found: '“Not found” page', account_login: 'Login page' };
+/** The design cannot be read: pictures, another link, or go on without it. */
+function unreadableQuestion() {
+  const D = S.design;
+  return `<div class="question" id="designQ" data-key="unreadable"><h2>What should I do about the design?</h2><p>${esc(D.why || 'The design did not open.')}</p>
+    <div class="ways"><div><h3>Use pictures</h3><p>In Figma, select the page, Export, PNG, 1x. One picture per page. I compare how it looks; exact fonts and sizes need the link.</p><button class="btn solid" id="dPics">${ic('image', 20)}Choose pictures</button></div>
+      <div><h3>Try a link</h3><p>The same one again, or the link of a copy.</p><label class="sr" for="dLink">Design link</label><input type="text" id="dLink" value="${esc(D.link || '')}" autocomplete="off" spellcheck="false"><button class="btn" id="dTry">Try this link</button></div>
+      <div><h3>Go on without it</h3><p>I check the store, and the report says that the design was not compared.</p><button class="btn" id="dSkip">Skip the design</button></div></div></div>`;
+}
 function designQuestion() {
   const D = S.design;
+  if (D.status === 'unreadable') return unreadableQuestion();
   return `<div class="question" id="designQ" data-key="question"><h2>Which page is each design?</h2><p>I couldn’t tell from the names of the ones with a blue frame. Pick the page, then press Continue. Untick everything to skip the design check.</p>
     <div class="frames">${D.frames.map((f) => {
       const m = { ...(D.mappings.find((x) => x.id === f.id) || {}), ...(mapEdits[f.id] || {}) };
@@ -2068,6 +2212,13 @@ function designQuestion() {
 }
 function wireDesignQuestion() {
   const q = $('designQ'); if (!q) return;
+  if ($('dSkip')) {
+    const answer = async (b, body) => { b.disabled = true; try { document.activeElement?.blur?.(); await post('/api/design-answer', body); } catch (e) { toast(e.message); b.disabled = false; } };
+    $('dSkip').onclick = (e) => answer(e.currentTarget, { action: 'skip' });
+    $('dTry').onclick = (e) => answer(e.currentTarget, { action: 'link', designs: $('dLink').value });
+    $('dPics').onclick = async (e) => { const b = e.currentTarget, got = []; await choosePictures(b, (p) => got.push(p.id)); if (got.length) answer(b, { action: 'pictures', pictures: got }); };
+    return;
+  }
   const keep = (e) => { const c = e.target.closest('.frame'); if (!c) return; mapEdits[c.dataset.id] = { include: c.querySelector('.inc').checked, template: c.querySelector('.tpl').value, path: c.querySelector('.path').value.trim() }; c.classList.toggle('off', !c.querySelector('.inc').checked); };
   q.onchange = keep; q.oninput = keep;
   $('mapBtn').onclick = async (e) => {
@@ -2195,13 +2346,15 @@ function renderDone(first) {
   const open = fixes.filter((f) => fixState(f) === 'bad').length, fixed = fixes.length - open;
   // Nothing found is good news only when everything was checked.
   const empty = !fixes.length && !(S.items || []).length;
-  const unsure = empty && (S.notTested || []).length > 0;
+  const unsure = (empty && (S.notTested || []).length > 0) || !!S.partial;
   const left = open ? `${open} of ${plural(fixes.length, 'thing')} ${open === 1 ? 'is' : 'are'} not fixed: see “What I did”. ` : '';
   const [mood, title, text] = fixed ? ['happy', `All done! ${`I fixed ${plural(fixed, 'thing')}.`.replaceAll(' ', '\u00a0')}`, `${left}Your reports are ready. The live store hasn’t changed: the fixes wait for a developer’s OK.`]
     : fixes.length ? ['worry', 'I couldn’t fix what you picked.', 'See “What I did” for each one. Your reports are ready, and the live store hasn’t changed.']
+    : S.partial ? ['worry', 'This report is not complete.', 'Shopify stopped me before I could finish. Don’t send it to a client as a full check. See “Not checked” below.']
     : unsure ? ['worry', 'I couldn’t check everything.', 'I found no problems in what I could check, but some checks did not run. See “Not checked” below.']
       : empty ? ['happy', 'Great news: nothing needs fixing!', 'Your report is ready.']
         : S.input?.reportOnly ? ['happy', 'Your report is ready.', `I found ${plural(S.items.length, 'thing')}. I only looked: nothing on the store was changed.`] : ['happy', 'All done!', 'Here’s your report. No fixes were made.'];
+  const only = S.input?.pages?.length ? ` I checked only the ${pageList(S.input.pages)}.` : '';
   const before = (!unsure && S.scores) || {};
   const after = S.scoresAfter || before;
   const bars = Object.keys(AREAS).filter((k) => typeof before[k] === 'number').map((k) => {
@@ -2216,7 +2369,7 @@ function renderDone(first) {
     else if (pr.state === 'working') send = `<div class="send">${ic('send', 30)}<div><h3><span class="spin"></span> Sending…</h3></div></div>`;
     else send = `<div class="send">${ic('check', 30)}<div><h3>Sent to GitHub</h3><p class="muted">by ${esc(pr.by)}. A developer can now review and approve the fixes.</p></div>${pr.url ? `<a class="btn solid" href="${esc(pr.url)}" target="_blank" rel="noopener">${pr.created ? 'Open it on GitHub' : 'Finish on GitHub'}</a>` : ''}</div>`;
   }
-  paint(stage({ scene: { ...(unsure ? { kind: 'solo', dead: 1 } : { kind: 'reports', files: Math.max(1, [S.files?.bugReport, S.files?.finalReport].filter(Boolean).length) }), mood, from: first && !unsure ? 0.55 : undefined, key: 'done' } }, `<div class="done-hero"><h1>${title}</h1><p class="lead">${text}</p>
+  paint(stage({ scene: { ...(unsure ? { kind: 'solo', dead: 1 } : { kind: 'reports', files: Math.max(1, [S.files?.bugReport, S.files?.finalReport].filter(Boolean).length) }), mood, from: first && !unsure ? 0.55 : undefined, key: 'done' } }, `<div class="done-hero"><h1>${title}</h1><p class="lead">${text}${esc(only)}</p>
       <div class="acts">${S.files?.finalReport ? `<a class="btn go big" href="${esc(S.files.finalReport)}" target="_blank">${ic('file-text')}Final report (before &amp; after)</a>` : ''}${S.files?.bugReport ? `<a class="btn ${S.files?.finalReport ? '' : 'go'} big" href="${esc(S.files.bugReport)}" target="_blank">${S.files?.finalReport ? 'First report' : `${ic('file-text')}The report`}</a>` : ''}</div></div>`, { sheet: `
     ${send}
     ${bars || fixes.length ? `<div class="two">${bars ? `<section class="sec"><h2>${S.scoresAfter ? 'Before and after' : 'Store health'}</h2>${bars}</section>` : ''}${fixes.length ? `<section class="sec"><h2>What I did</h2><ul class="fixlist">${fixes.map((f, n) => fixRow(f, n)).join('')}</ul></section>` : ''}</div>` : ''}
@@ -2258,11 +2411,46 @@ function renderPassword() {
   };
 }
 
+// ---------- blocked by Shopify's bot protection: the store's own key, slower, or a report that says it is not complete ----------
+function renderBlocked() {
+  const [, done, all] = /after (\d+) of (\d+) tests/.exec(S.error || '') || [];
+  const shop = /^([a-z0-9-]+)\.myshopify\.com$/.exec(S.domain || '')?.[1];
+  const prefs = '<b>Online Store → Preferences → Crawler access</b>';
+  paint(stage({ scene: { kind: 'lock', mood: 'worry', key: 'blocked' }, cls: 'full' }, `<h1>Shopify stopped me.</h1>
+    <p class="lead">It takes me for a bot. ${all ? `I did ${done} of ${all} tests, so I made no report: it would look better than the store is.` : 'I could not finish, so I made no report.'} The store’s owner can let me in with a key.</p>
+    <form class="step" id="keyForm">
+      <div class="todo"><div><span>In Shopify admin, open ${shop ? `<a href="https://admin.shopify.com/store/${esc(shop)}/online_store/preferences" target="_blank" rel="noopener">${prefs}</a>` : prefs} and press <b>Create signature</b>.</span></div><div><span>Domain: <b>${esc(S.askKey)}</b>. Expires in: <b>90 days</b>.</span></div><div><span>Copy the two values into these boxes.</span></div></div>
+      <label class="lbl" for="keyIn" style="margin-top:22px">Signature-Input</label><input type="text" id="keyIn" autocomplete="off" spellcheck="false" maxlength="4200" aria-describedby="keyMsg" required>
+      <label class="lbl" for="keySig" style="margin-top:14px">Signature</label><input type="password" id="keySig" autocomplete="off" maxlength="4200" aria-describedby="keyMsg keyNote" required>
+      <p class="pwmsg" id="keyMsg" role="alert"></p>
+      <p class="muted" id="keyNote" style="margin-top:8px">Saved only on this computer, and sent only to this store.</p>
+      <div class="acts" style="margin-top:18px"><button class="btn go" id="keyGo">Try the key and go on</button></div>
+      <h2 style="margin-top:34px">No access to Shopify admin?</h2>
+      <p class="muted">Wait a while, then try without a key: I open one page at a time. Shopify may stop me again.</p>
+      <div class="acts" style="margin-top:12px"><button class="btn" type="button" id="goBtn">Try again, slowly</button>${S.canReport ? '<button class="btn" type="button" id="partBtn">Report what I have</button>' : ''}<button class="btn plain" type="button" id="homeBtn">Go to Home</button></div>
+      <details class="tech"><summary>Technical details (for a developer)</summary><pre class="console">${esc(S.error)}\n\n${esc(logText(30))}</pre></details></form>`), true);
+  wireResumeButtons();
+  const go = $('keyGo'), msg = $('keyMsg');
+  $('keyForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true; go.innerHTML = '<span class="spin"></span> Trying it…'; msg.textContent = '';
+    try { await post('/api/store-key', { input: $('keyIn').value, signature: $('keySig').value }); away = false; strum(); }
+    catch (err) { go.disabled = false; go.textContent = 'Try the key and go on'; msg.textContent = err.message; }
+  };
+  if ($('partBtn')) $('partBtn').onclick = async () => {
+    if (!(await ask({ title: 'Make a report that is not complete?', text: `It says on the first page that Shopify stopped me${all ? ` after ${done} of ${all} tests` : ''}. Don’t send it to a client as a full check.`, ok: 'Make it', cancel: 'Not now', mood: 'worry' }))) return;
+    try { await post('/api/report-anyway', {}); away = false; } catch (err) { toast(err.message); }
+  };
+}
+
 // ---------- error / stopped ----------
 function explain(err) {
   const e = String(err || '');
   const host = hostOf(S.input?.store || S.domain || 'the store');
   if (/Could not download the repo|git clone failed|could not read Username|Repository not found/i.test(e)) return ['I couldn’t open the theme code.', ['Check the GitHub link is right (open it in your browser).', 'Make sure the GitHub account on the Narad computer can see that repository. Ask your developer to give it access.', 'Then press “Try again”.']];
+  if (/choice "Report only" was lost/.test(e)) return ['I missed your “Report only” choice.', ['An old Narad was still running in the background. Now the new one runs: press “Continue” and I only write the report.', 'Did you write special requests? I missed those too. Then press “Go to Home”, and “New” next to this store.']];
+  if (/Git repo must look like/i.test(e)) return ['I need the GitHub link to fix things.', ['Start a new checkup and paste the full link of the theme, like <b>https://github.com/team/store-name</b>.', 'No link? Choose “Report only” in step 2.']];
   if (/not a Shopify theme/i.test(e)) return ['That GitHub link doesn’t contain a Shopify theme.', ['Ask your developer for the link to the theme repository (it has folders like “sections” and “templates”).', 'Start a new checkup with that link.']];
   if (/No Shopify CLI access|Authorization is required/i.test(e)) return [`I’m not logged in to ${esc(host)} yet.`, [`On the Narad computer, someone runs this once and logs in with a staff account of the store: <code>shopify theme list --store ${esc(S.domain || host)}</code>`, 'Then press “Try again”.']];
   if (/refuses more password tries/i.test(e)) return ['Shopify doesn’t accept more password tries for now.', ['Wait a few minutes.', 'Then press “Try again”.']];
@@ -2283,6 +2471,7 @@ function renderError(first) {
   if (!first && sig === errSig) return;
   errSig = sig;
   if (S.askPassword) return renderPassword();
+  if (S.askKey) return renderBlocked();
   const stopped = S.status === 'stopped';
   const [title, steps0] = stopped ? ['The checkup was stopped.', ['Nothing was changed on the store.', S.resumable ? `Finished steps are saved. Press “Continue” to go on from “${esc(S.resumeFrom)}”.` : 'Start again whenever you’re ready.']] : explain(S.error);
   const steps = !stopped && S.resumable ? [...steps0.map((t) => t.replace('press “Try again”', 'press “Continue”').replace('Press “Try again”', 'Press “Continue”')), `Finished steps are saved: “Continue” goes on from “${esc(S.resumeFrom)}”, not from the beginning.`] : steps0;

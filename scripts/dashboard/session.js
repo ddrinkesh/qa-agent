@@ -25,6 +25,7 @@ import { listThemes } from '../lib/shopify-cli.js';
 import { guard } from '../guard-theme.js';
 import { checkStorefront } from '../lib/storefront-guard.js';
 import { blockWrites } from '../lib/write-block.js';
+import { BLOCKED, isBlocked, parseKey, storeKey, storeKeyEnv } from '../lib/store-key.js';
 import { parseStoreLink, resolveCustomDomain, parseRepoUrl, parseBranch, slugFor, detectThemeType, storefrontThemeType, isThemeDir, ensureStoreConfig } from '../lib/intake.js';
 import { startThemeDev } from '../lib/theme-dev.js';
 import { runClaude, extractJson, isUsageLimit } from '../lib/claude-headless.js';
@@ -51,7 +52,8 @@ export function cleanLog(text) {
     .filter(Boolean)
     .join(' · ');
 }
-import { plain } from './plain.js';
+import { plain, testName, whyNot } from './plain.js';
+import { cleanPages, pageKeys, pageLabels, speedPages } from '../lib/pages.js';
 
 export const PHASES = [
   ['setup', 'Download theme'],
@@ -106,7 +108,7 @@ const writeAtomic = (file, data) => {
 const isDone = (p) => p && (p.status === 'done' || p.status === 'skipped');
 const FIX_FINAL = ['applied', 'no_change', 'failed', 'blocked'];
 // Everything needed to continue a session after the dashboard restarts (resume.json).
-const KEEP = ['id', 'input', 'status', 'error', 'phases', 'notes', 'items', 'fixes', 'files', 'pr', 'startedAt', 'slug', 'domain', 'repo', 'clone', 'cloneId', 'stamp', 'baseRef', 'baseCommit', 'branchName', 'scopes', 'liveThemeId', 'devTheme', 'run1', 'run2', 'retestScopes', 'fixStart', 'fixEnd', 'engineDirs', 'finalScores', 'resumes', 'autoResumes', 'interruptedAt', 'interruptedFrom', 'checkMinutes', 'requests'];
+const KEEP = ['id', 'input', 'status', 'error', 'phases', 'notes', 'items', 'fixes', 'files', 'pr', 'startedAt', 'slug', 'domain', 'repo', 'clone', 'cloneId', 'stamp', 'baseRef', 'baseCommit', 'branchName', 'scopes', 'liveThemeId', 'devTheme', 'run1', 'run2', 'retestScopes', 'fixStart', 'fixEnd', 'engineDirs', 'finalScores', 'resumes', 'autoResumes', 'interruptedAt', 'interruptedFrom', 'checkMinutes', 'requests', 'blockedRun', 'partial'];
 const AUTO_RESUME_MAX = 3; // automatic restarts in the same step before waiting for a person
 const AUTO_RESUME_WITHIN = 12 * 3600_000; // an older interruption waits for a person
 
@@ -176,6 +178,13 @@ export class Session extends EventEmitter {
     const dir = path.join(STATE_DIR, 'sessions', id);
     const data = readJson(path.join(dir, 'resume.json'));
     if (!data || data.v !== 1 || data.id !== id) return null;
+    // A page newer than the program it talked to: the "Report only" choice was thrown away. Without a
+    // GitHub link it was the only possible choice, and nothing was done yet.
+    if (data.input && !data.input.repo && data.input.reportOnly === undefined) {
+      data.input.reportOnly = true;
+      delete data.phases;
+      if (data.status === 'error') data.error = 'The choice "Report only" was lost: an old version of Narad was still running.';
+    }
     const s = new Session(data.input, id);
     for (const k of KEEP) if (data[k] !== undefined) s[k] = data[k];
     // Saved before this step existed: that run had no special requests.
@@ -193,7 +202,7 @@ export class Session extends EventEmitter {
       s.status = 'interrupted';
     }
     if (s.pr?.state === 'working') s.pr = { state: 'error', error: 'Interrupted while sending. Press the button again.', by: s.pr.by };
-    if (s.design?.status === 'fetching') s.design.status = 'none';
+    s.readDesignAgain();
     try {
       s.cfg = null;
       if (s.slug && s.reportOnly) s.loadReportCfg();
@@ -225,6 +234,11 @@ export class Session extends EventEmitter {
     return null;
   }
 
+  /** A design that was being read, or could not be read, when the run stopped: read from the start. */
+  readDesignAgain() {
+    if (['fetching', 'unreadable'].includes(this.design?.status)) this.design.status = 'none';
+  }
+
   /** First step that has not finished: where a resumed run continues. */
   resumePoint() {
     return this.phases.find((p) => !isDone(p) && !(p.key === 'design' && p.status === 'error')) || null;
@@ -249,6 +263,7 @@ export class Session extends EventEmitter {
     this.resumes.push({ at: new Date().toISOString(), from: from.key, how, after: this.status });
     this.abort = new AbortController();
     this.error = null;
+    this.readDesignAgain();
     // The step that was cut off (or failed) starts again; finished steps stay finished.
     for (const p of this.phases) if (p.status === 'running' || p.status === 'error') Object.assign(p, p.key === 'design' && p.status === 'error' ? {} : { status: 'pending', progress: 0, detail: '' });
     const fixingNow = isDone(this.phase('approval')) && !isDone(this.phase('fix'));
@@ -301,6 +316,56 @@ export class Session extends EventEmitter {
         this.notes.push(`The store password works but could not be saved on this PC (${redact(e.message)}). Narad asks for it again after a restart.`);
       }
     }
+    this.resume('user');
+  }
+
+  /** Stopped because Shopify's bot protection refuses the store: the page asks for the store's key. */
+  needsKey() {
+    return this.status === 'error' && isBlocked(this.error) && this.canResume();
+  }
+
+  /** The address shoppers see: the key is made for that domain. */
+  storeHost() {
+    const run = this.blockedRun || this.run1;
+    const found = run && readJson(path.join(run, 'urls.json'), {}).store_hosts?.[0];
+    return found || parseStoreLink(this.input.store).customDomain || this.domain;
+  }
+
+  /** The "Crawler access" signature typed in the dashboard: tried on the store first, like the password. */
+  async giveKey(input, current = () => true) {
+    if (!this.needsKey()) throw new Error('This checkup is not waiting for a Shopify key.');
+    if (this.tryingKey) throw new Error('I am still trying the last key. One moment.');
+    const key = parseKey(input);
+    const cfg = { ...(this.cfg || Object.assign(loadStore(this.slug, { scopes: [] }), { domain: this.domain })), try_key: key };
+    registerSecret(key.signature);
+    this.tryingKey = true;
+    let s;
+    try {
+      s = await login(cfg, { save: false });
+      await s.browser.close();
+    } catch {
+      throw new Error('I could not reach the store to try the key. Check the internet connection and try again.');
+    } finally {
+      this.tryingKey = false;
+    }
+    if (!current() || !this.needsKey()) throw new Error('This checkup was stopped or continued in the meantime.');
+    key.domain = s.store_hosts[0] || '';
+    if (s.refused) throw new Error(`Shopify did not let me in with this key. Was it made for ${key.domain || this.domain}, and did you copy both values?`);
+    const env = storeKeyEnv(cfg, key);
+    Object.assign(process.env, env);
+    try {
+      for (const [name, value] of Object.entries(env)) saveEnvValue(name, value);
+      this.say(`The store opened with the Shopify key. Saved on this PC for ${key.domain}.`);
+    } catch (e) {
+      this.notes.push(`The Shopify key could not be saved on this PC (${redact(e.message)}). Narad asks for it again after a restart.`);
+    }
+    this.resume('user');
+  }
+
+  /** "Make the report with what you have": the store is not opened again, and the report says it is not complete. */
+  reportAnyway() {
+    if (!this.needsKey() || !(this.blockedRun || isDone(this.phase('scan')))) throw new Error('There is nothing to report yet.');
+    this.partial = true;
     this.resume('user');
   }
 
@@ -362,7 +427,7 @@ export class Session extends EventEmitter {
       id: this.id,
       status: this.status,
       error: this.error,
-      input: { reportOnly: this.reportOnly, repo: this.input.repo, store: this.input.store, branch: this.input.branch || '', config: this.input.config || '', scopes: this.scopes, designs: this.input.designs || '', requests: this.input.requests || '', devices: this.input.devices || [], triage: this.input.triage !== false },
+      input: { reportOnly: this.reportOnly, repo: this.input.repo, store: this.input.store, branch: this.input.branch || '', config: this.input.config || '', scopes: this.scopes, designs: this.input.designs || '', requests: this.input.requests || '', pages: cleanPages(this.input.pages), pageNames: pageLabels(this.input.pages), devices: this.input.devices || [], triage: this.input.triage !== false },
       slug: this.slug,
       domain: this.domain,
       clone: rel(this.clone),
@@ -385,10 +450,13 @@ export class Session extends EventEmitter {
       scoresAfter: this.finalScores || null,
       counts: this.report1?.counts || null,
       notes: [...new Set([...this.notes, ...(this.report1?.setup_notes || []), ...(this.report1?.discovery_notes || [])])],
-      notTested: [...this.uncheckedSteps(), ...(this.report1?.not_tested || [])].slice(0, 40).map((n) => ({ test: n.test, reason: redact(String(n.reason || '')).slice(0, 400), ...(n.request ? { request: true } : {}) })),
+      notTested: this.notTestedRows(),
       resumable: this.canResume(),
       resumeFrom: this.canResume() ? this.resumePoint()?.label : null,
       askPassword: this.needsPassword(),
+      askKey: this.needsKey() ? this.storeHost() : null,
+      canReport: this.needsKey() && (!!this.blockedRun || isDone(this.phase('scan'))),
+      partial: !!this.partial,
       resumes: this.resumes.slice(-5),
       interruptedAt: this.interruptedAt || null,
       interruptedFrom: this.interruptedFrom || null,
@@ -413,6 +481,16 @@ export class Session extends EventEmitter {
     if (browserScopes && r.steps?.playwright?.status === 'ok' && !r.playwright?.total) out.push({ test: names.playwright, reason: 'No browser test ran' });
     for (const q of this.requests || []) if (['cannot_check', 'not_tested'].includes(q.status)) out.push({ test: `Your request “${q.text}”`, reason: q.question, request: true });
     return out;
+  }
+
+  /** The same in people's words, each thing once per reason (one test runs on several screens and pages). */
+  notTestedRows() {
+    const rows = new Map();
+    for (const n of [...this.uncheckedSteps(), ...(this.report1?.not_tested || [])]) {
+      const row = { test: n.request ? n.test : testName(n.test), reason: redact(whyNot(n.reason)).slice(0, 400), ...(n.request ? { request: true } : {}) };
+      rows.set(`${row.test}|${row.reason}`, row);
+    }
+    return [...rows.values()].slice(0, 40);
   }
 
   /** Screenshot of the store page an issue is on (taken by the scan), as a dashboard URL. */
@@ -479,7 +557,8 @@ export class Session extends EventEmitter {
   }
   engineEnv() {
     const env = { ...process.env, ...this.themeEnv() };
-    const most = this.devTheme?.live ? 2 : 4; // real shoppers use the live site at the same time
+    // Real shoppers use the live site at the same time. Blocked before, and no key: one page at a time.
+    const most = this.blockedRun && !storeKey(this.cfg) ? 1 : this.devTheme?.live ? 2 : 4;
     // Each browser worker takes ~400–700 MB. Low memory: fewer workers, so the PC does not
     // start killing processes (that is what stopped runs half way before).
     this.memoryMb = availableMb();
@@ -561,15 +640,18 @@ export class Session extends EventEmitter {
       this.designFetch = d.links.length && d.status === 'none' && !isDone(P('design')) && P('design').status !== 'error' ? this.fetchDesigns().catch((e) => this.notes.push(`Design fetch failed: ${redact(e.message)}`)) : Promise.resolve();
 
       if (!isDone(P('scan'))) {
-        await this.ensureDev();
-        this.run1 = await this.run(() => this.engineRetry(this.scopes, 'scan'), 'scan');
+        if (!this.partial) {
+          await this.ensureDev();
+          await this.designReady({ first: true }); // no design, no long checkup: ask first
+        }
+        this.run1 = await this.run(() => this.scan(), 'scan');
       }
       this.report1 = this.report1 || readJson(path.join(this.run1, 'report.json'));
       if (!this.report1) throw new Error('engine produced no report.json');
 
       if (!isDone(P('design')) && P('design').status !== 'error') {
         try {
-          if (d.links.length) await this.ensureDev();
+          if (d.links.length && !this.partial) await this.ensureDev();
           await this.designPhase();
         } catch (e) {
           if (this.abort.signal.aborted) throw e;
@@ -580,7 +662,7 @@ export class Session extends EventEmitter {
 
       if (!isDone(P('requests'))) {
         if (this.requests.length) {
-          await this.ensureDev();
+          if (!this.partial) await this.ensureDev();
           await this.run(() => this.requestsPhase(), 'requests');
         } else await this.requestsPhase();
       }
@@ -615,6 +697,17 @@ export class Session extends EventEmitter {
     } catch (e) {
       this.fail(e);
     }
+  }
+
+  /** The engine run. Blocked by Shopify half way = not a result: stop and say so, no report that looks finished. */
+  async scan() {
+    if (this.partial && this.blockedRun) return this.blockedRun;
+    const dir = await this.engineRetry(this.scopes, 'scan');
+    const { blocked } = readJson(path.join(dir, 'report.json'), {});
+    this.blockedRun = blocked ? dir : null;
+    if (!blocked) return dir;
+    this.engineDirs = { ...this.engineDirs, scan: null }; // the next try starts fresh
+    throw new Error(`${BLOCKED} after ${blocked.done} of ${blocked.total} tests (HTTP 429, bot protection).`);
   }
 
   /** Resumed run: the clone from the first attempt is used again (never downloaded twice). */
@@ -761,7 +854,11 @@ export class Session extends EventEmitter {
   /** Can the store be opened? Asked before the upload, so a missing password does not cost minutes. */
   async checkStorePassword() {
     if (!this.reportOnly && !this.design.links.length && this.scopes.every((s) => ['code', 'security'].includes(s))) return; // no store page is opened
-    const attempt = () => login(this.cfg, { save: false }).then((s) => s.browser.close());
+    const attempt = async () => {
+      const s = await login(this.cfg, { save: false });
+      await s.browser.close();
+      if (s.refused) throw new Error(`${BLOCKED} before the first test (HTTP 429, bot protection).`);
+    };
     this.setPhase('auth', { detail: 'Checking if the store has a password page' });
     try {
       await attempt().catch((e) => {
@@ -859,6 +956,8 @@ export class Session extends EventEmitter {
     // The live site is opened by its normal address, like a shopper does: no theme id.
     const args = ['scripts/run-qa.js', '--store', this.slug, ...(this.devTheme.live ? [] : ['--theme', this.devTheme.id]), '--scope', scopes.join(',')];
     if (this.input.devices?.length) args.push('--devices', this.input.devices.join(','));
+    const pages = cleanPages(this.input.pages);
+    if (pages.length) args.push('--pages', pages.join(','));
     if (resumeDir && fs.existsSync(path.join(resumeDir, 'run.json'))) {
       args.push('--resume', rel(resumeDir));
       this.say('Continuing the interrupted check: finished parts are kept.');
@@ -866,7 +965,7 @@ export class Session extends EventEmitter {
     this.say(`Engine: node ${args.join(' ')}`);
     const hasBrowser = scopes.some((s) => s !== 'code' && s !== 'security' && s !== 'speed');
     const hasSpeed = scopes.includes('speed');
-    const speedTotal = (this.cfg.speed?.templates?.length || 6) * ((this.input.devices?.length ? this.input.devices : this.cfg.devices || []).includes('desktop') ? 2 : 1);
+    const speedTotal = (speedPages(this.cfg.speed?.templates || [], pages).length || 6) * ((this.input.devices?.length ? this.input.devices : this.cfg.devices || []).includes('desktop') ? 2 : 1);
     return new Promise((resolve, reject) => {
       const child = this.spawnTracked('node', args, { cwd: ROOT, env: this.engineEnv() });
       let runDir = null;
@@ -875,7 +974,7 @@ export class Session extends EventEmitter {
       let pw = { total: 0, done: 0, failed: 0 };
       let lastSpeed = '';
       let tick = 0;
-      this.live = new LiveStory();
+      this.live = new LiveStory(pageKeys(pages));
       const progress = () => {
         const pwPct = pw.total ? Math.min(1, pw.done / pw.total) : 0;
         const spPct = Math.min(1, speedDone / speedTotal);
@@ -947,8 +1046,6 @@ export class Session extends EventEmitter {
         const locked = Object.values(steps).map((v) => v.error || '').find((e) => LOCKED.test(e) || /refuses more password tries/.test(e));
         if (locked) return reject(new Error(locked));
         for (const [k, v] of Object.entries(steps)) if (v.status !== 'ok') this.notes.push(`Engine step "${k}" did not complete: ${v.error || v.status}. Its checks are not run, not passed.`);
-        const refused = new Set((readJson(path.join(runDir, 'report.json'), {}).not_tested || []).filter((n) => !/read-only live audit/.test(n.reason)).map((n) => n.test));
-        if (refused.size) this.notes.push(`Shopify refused some requests, so these were not fully tested: ${[...refused].slice(0, 8).join('; ')}${refused.size > 8 ? `; and ${refused.size - 8} more` : ''}. Not run is not passed.`);
         resolve(runDir);
       });
     });
@@ -1100,6 +1197,9 @@ export class Session extends EventEmitter {
       kind,
       store: this.cfg.name || this.slug,
       domain: this.domain,
+      host: this.storeHost(),
+      blocked: this.partial ? report.blocked : null,
+      notTested: report.not_tested || [],
       themeId: this.devTheme.id,
       themeName: this.devTheme.name,
       reportOnly: this.reportOnly,
@@ -1110,6 +1210,7 @@ export class Session extends EventEmitter {
       date: new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
       scopes: report.scopes,
       devices: report.devices,
+      pages: pageLabels(this.input.pages),
       scoreFormula: SCORE_FORMULA,
       incomplete: Object.entries(report.steps || {}).filter(([, v]) => v.status !== 'ok').map(([k, v]) => `${k}: ${v.error || v.status}`),
       skipped: this.skippedChecks(report === this.report1 ? this.run1 : this.run2),
@@ -1138,9 +1239,10 @@ export class Session extends EventEmitter {
     const triageNote = this.triage ? `AI triage confirmed ${views.filter((v) => v.triaged).length} issues; ${(this.triage.dropped || []).length} false positives dropped.${untriaged ? ` ${untriaged} lower-priority issues use engine hints (not triaged).` : ''}` : null;
     const model = {
       ...this.modelBase(this.report1, 'initial'),
-      title: `QA ${this.reportOnly ? '' : 'Bug '}Report — ${this.cfg.name || this.slug}`,
-      subtitle: this.reportOnly ? `Issues found on ${this.devTheme.live ? 'the live store' : 'the preview theme'}. Nothing on the store was changed.` : 'Report 1 of 2: issues found before any fix. Approve the fixes in the QA dashboard.',
-      notes: [...this.notes, triageNote].filter(Boolean),
+      title: `Checkup of ${this.storeHost()}`,
+      subtitle: this.reportOnly ? 'Nothing on the store was changed.' : 'Report 1 of 2, before any fix.',
+      notes: this.notes,
+      triageNote,
       scores: this.report1.scores,
       counts,
       issues: views,
@@ -1493,6 +1595,7 @@ export class Session extends EventEmitter {
         branchIn: this.input.branch || '',
         scopes: this.scopes,
         devices: this.input.devices || [],
+        pages: cleanPages(this.input.pages),
         checkMinutes: this.checkMinutes || null,
         domain: this.domain || null,
         status: this.status,
@@ -1616,8 +1719,8 @@ export class Session extends EventEmitter {
     const model = {
       ...this.modelBase(after || this.report1, 'final'),
       commit: this.git('rev-parse', '--short', 'HEAD'),
-      title: `QA Final Report — ${this.cfg.name || this.slug}`,
-      subtitle: 'Report 2 of 2: fixes applied and re-tested. Scores show the change against the first run.',
+      title: `Checkup of ${this.storeHost()}, after the fixes`,
+      subtitle: 'Report 2 of 2. Results show before and after.',
       branch: this.branchName,
       notes,
       scores,

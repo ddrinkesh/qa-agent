@@ -30,7 +30,7 @@ export function parseRequests(text) {
 
 export const TOOLS = ['open', 'look', 'find', 'click', 'type', 'choose', 'press', 'hover', 'scroll', 'back', 'wait', 'details', 'page_facts', 'cart', 'screenshot', 'restart'];
 
-export function buildPrompt({ text, domain, themeId, live, devices, pages = {}, earlier = [] }) {
+export function buildPrompt({ text, domain, themeId, live, devices, pages = {}, onlyPages = [], earlier = [] }) {
   const known = Object.entries(pages).filter(([, p]) => p).map(([k, p]) => `${k} ${p}`).join(', ');
   return [
     'You are a careful human tester of a Shopify store. Test ONE request with the mcp__store__ browser tools and report what you saw. Follow .claude/CLAUDE.md.',
@@ -40,6 +40,7 @@ export function buildPrompt({ text, domain, themeId, live, devices, pages = {}, 
     '',
     `Store: ${domain}, ${live ? 'the live site' : `theme ${themeId} (not live)`}. Screens to test: ${devices.join(', ')}.`,
     known ? `Pages that exist: ${known}.` : '',
+    ...(onlyPages.length ? [`This checkup is only about: ${onlyPages.join(', ')}. Test the request there, unless it names another page itself.`] : []),
     ...(earlier.length ? ['', 'This request was tested before. These problems were found, then the theme code was changed to fix them. Test the whole request again and say for each one if it is still there:', ...earlier.map((t, i) => `${i + 1}. ${t}`)] : []),
     '',
     'How to test:',
@@ -81,7 +82,7 @@ export function readLog(file) {
   }) : [];
   const visits = {};
   for (const r of rows) if (r.visit) visits[r.visit] = (visits[r.visit] || 0) + 1;
-  return { visits, opened: rows.filter((r) => r.page && r.ok).length, shots: rows.map((r) => r.shot).filter(Boolean) };
+  return { visits, opened: rows.filter((r) => r.page && r.ok).length, refused: rows.some((r) => r.ok === false && /refuses this page/.test(r.error || '')), shots: rows.map((r) => r.shot).filter(Boolean) };
 }
 
 const str = (v, n) => (v === null || v === undefined ? '' : redact(String(v)).replace(/\s+/g, ' ').trim().slice(0, n));
@@ -93,7 +94,8 @@ export function settleAnswer(request, answer, log) {
   const shotOf = (v) => log.shots.find((s) => path.basename(s) === path.basename(str(v, 300))) || null;
   const visited = Object.keys(log.visits);
   const out = { verdict: 'cannot_check', summary: str(a.summary, 500), tested: list(a.tested, 15), devices: visited, screenshot: shotOf(a.screenshot), question: str(a.question, 400), findings: [] };
-  if (!log.opened) return { ...out, summary: '', tested: [], question: 'No page of the store could be opened for this request.' };
+  // Nothing was seen: a picture of an error or "verify you are human" page is no evidence.
+  if (!log.opened) return { ...out, summary: '', tested: [], devices: [], screenshot: null, blocked: !!log.refused, question: log.refused ? 'Shopify blocked Narad before I could test this.' : 'No page of the store could be opened for this request.' };
 
   const problems = (Array.isArray(a.problems) ? a.problems : []).filter((p) => p && str(p.title, 110)).slice(0, MAX_PROBLEMS);
   if (a.verdict === 'works' && !problems.length) return { ...out, verdict: 'works', question: '' };
@@ -138,7 +140,7 @@ export function settleRetest(request, answer, log) {
  * @param o.themeEnv QA_OVERRIDE_* values: the store and theme of this run
  * @param o.again    true = the second test, after a fix: asks about request.findings → result.still
  */
-export async function testRequest(request, { slug, runDir, domain, themeId, live, devices, themeEnv, again = false, signal, onEvent }) {
+export async function testRequest(request, { slug, runDir, domain, themeId, live, devices, onlyPages, themeEnv, again = false, signal, onEvent }) {
   const log = path.join(runDir, 'raw', 'requests', `${request.id}.jsonl`);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   // A try that was cut off is kept for reference, but it proves nothing.
@@ -151,7 +153,7 @@ export async function testRequest(request, { slug, runDir, domain, themeId, live
   }
   const store = { command: process.execPath, args: [path.join(ROOT, 'scripts', 'request-browser.js'), '--store', slug, '--run-dir', runDir, '--id', request.id, '--devices', devices.join(',')], env: themeEnv };
   const r = await runClaude({
-    prompt: buildPrompt({ text: request.text, domain, themeId, live, devices, pages, earlier: again ? request.findings.map((f) => f.title) : [] }),
+    prompt: buildPrompt({ text: request.text, domain, themeId, live, devices, pages, onlyPages, earlier: again ? request.findings.map((f) => f.title) : [] }),
     allowedTools: TOOLS.map((t) => `mcp__store__${t}`),
     tools: '', // the browser is all it gets: page text cannot talk it into reading or changing files
     mcp: { store },

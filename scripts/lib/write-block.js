@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { baseUrl } from './config.js';
 import { redact } from './redact.js';
+import { withKey, keyHeaders } from './store-key.js';
 import { safetyDecision, storeHosts, hostOf, isWrite } from '../../tests/support/safety.js';
 
 /** Host of the page that sends a Playwright request ('' when unknown, e.g. a new tab). */
@@ -50,7 +51,7 @@ export async function blockWrites(context, cfg, opts) {
       postData = null; // binary body: not a GraphQL mutation
     }
     const d = decide({ url: req.url(), method: req.method(), postData, pageHost: pageHostOf(req) });
-    return d.action === 'continue' ? route.continue() : route.abort('blockedbyclient');
+    return d.action === 'continue' ? route.continue(withKey(req, cfg)) : route.abort('blockedbyclient');
   });
 }
 
@@ -66,7 +67,9 @@ export async function blockWritesPuppeteer(page, cfg, opts) {
       const { url, method, postData, hasPostData } = e.request;
       // Chrome leaves out large bodies: treat an unreadable body as a mutation, never as a read.
       const d = decide({ url, method, postData: postData ?? (hasPostData ? 'mutation' : null), pageHost: hostOf(page.url()) });
-      const reply = d.action === 'continue' ? client.send('Fetch.continueRequest', { requestId: e.requestId }) : client.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'BlockedByClient' });
+      const extra = keyHeaders(url, cfg);
+      const headers = extra && Object.entries({ ...e.request.headers, ...extra }).map(([name, value]) => ({ name, value: String(value) }));
+      const reply = d.action === 'continue' ? client.send('Fetch.continueRequest', { requestId: e.requestId, ...(headers ? { headers } : {}) }) : client.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'BlockedByClient' });
       reply.catch(() => {}); // the page can close while a request is paused
     });
     // Child targets start paused, so their first request cannot slip out before the guard is on.

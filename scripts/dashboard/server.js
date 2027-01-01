@@ -18,10 +18,12 @@ import { pipeline } from 'node:stream';
 import { parseArgs } from '../lib/args.js';
 import { ROOT, SCOPES, listStores } from '../lib/config.js';
 import { Session } from './session.js';
-import { health, recentProjects, readHistory, audit, readName, saveName } from './ops.js';
+import { health, outdated, recentProjects, readHistory, audit, readName, saveName } from './ops.js';
 import { redact } from '../lib/redact.js';
 import { reapOrphans, killTree } from '../lib/procs.js';
 import { STATE_DIR } from '../lib/state.js';
+import { MAX_BYTES, pictureLinks, savePicture } from '../design/pictures.js';
+import { cleanPages } from '../lib/pages.js';
 
 const args = parseArgs();
 const PORT = Number(args.port || process.env.QA_DASHBOARD_PORT || 4317);
@@ -73,7 +75,7 @@ function send(res, code, body, type = 'application/json', extra = {}) {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 }
 
-function readBody(req) {
+function readBody(req, max = 100_000) {
   return new Promise((resolve, reject) => {
     let b = '';
     let done = false;
@@ -83,7 +85,7 @@ function readBody(req) {
     req.on('data', (d) => {
       if (done) return;
       b += d;
-      if (b.length > 100_000) {
+      if (b.length > max) {
         fail(Object.assign(new UserError('Request too large'), { status: 413 }));
         req.resume(); // drain the rest so the 413 can be sent
       }
@@ -118,7 +120,7 @@ async function handle(req, res) {
     // Another web site can make the browser send GETs here (an <img> tag), and some GETs
     // start work (?figma=1 runs Claude). Browsers mark those requests as cross-site.
     if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, { error: 'forbidden' });
-    if (url.pathname === '/api/me') return send(res, 200, { user: userName(), named: !!readName(), csrf: CSRF, stores: listStores() });
+    if (url.pathname === '/api/me') return send(res, 200, { user: userName(), named: !!readName(), csrf: CSRF, stores: listStores(), outdated: outdated() });
     if (url.pathname === '/api/state') return send(res, 200, session ? session.snapshot() : { status: 'idle' });
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', ...SECURITY_HEADERS, Connection: 'keep-alive' });
@@ -163,7 +165,7 @@ async function handle(req, res) {
 
   if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
   if (!okOrigin(req) || req.headers['x-qa-csrf'] !== CSRF) return send(res, 403, { error: 'forbidden' });
-  const body = await readBody(req);
+  const body = await readBody(req, url.pathname === '/api/design-picture' ? MAX_BYTES * 1.4 : undefined); // base64
   const who = userName();
 
   if (url.pathname === '/api/profile') {
@@ -177,8 +179,20 @@ async function handle(req, res) {
     if (name !== who) audit(name, 'name-set', `was ${who}`);
     return send(res, 200, { ok: true, user: name });
   }
+  // The page is read from disk each time, this program only once: after an update they do not fit together.
+  if (['/api/start', '/api/resume'].includes(url.pathname) && outdated()) return send(res, 409, { error: 'Narad was updated while it was open. Reload this page.' });
+  if (url.pathname === '/api/restart') {
+    // Only bin/qa starts this program again after it ends, and only when nothing is going on.
+    const busy = starting || ACTIVE.includes(session?.status) || session?.pr?.state === 'working';
+    if (!outdated() || busy || !process.env.QA_LAUNCHER) return send(res, 409, { error: 'Cannot restart by itself now.' });
+    audit(who, 'restart', 'updated');
+    setTimeout(() => shutdown('updated', 75), 200);
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/design-picture') return send(res, 200, savePicture({ name: body.name, data: body.data }));
   if (url.pathname === '/api/start') {
     if (starting || (session && ACTIVE.includes(session.status))) return send(res, 409, { error: 'A QA run is in progress. Wait for it or stop it first.' });
+    pictureLinks(body.pictures); // a picture that is gone: say it now, not in the middle of the run
     // Hold the slot while the old session shuts down (up to 8 s): a second Start in that
     // window would otherwise create a second Session running at the same time.
     starting = true;
@@ -197,8 +211,10 @@ async function handle(req, res) {
       config: body.config ? String(body.config) : '',
       scopes: Array.isArray(body.scopes) ? body.scopes.map(String) : [],
       devices: Array.isArray(body.devices) ? body.devices.map(String).filter((d) => ['mobile', 'tablet', 'laptop', 'desktop'].includes(d)) : [],
+      pages: cleanPages(body.pages),
       triage: body.triage !== false,
       designs: String(body.designs || '').slice(0, 5000),
+      pictures: pictureLinks(body.pictures).map((p) => p.id),
       requests: String(body.requests || '').slice(0, 12_000),
     });
     adopt(session);
@@ -225,6 +241,22 @@ async function handle(req, res) {
     const s = session;
     await s.givePassword(body.password, () => session === s && !starting);
     audit(who, 'store-password', `${s.id} ${s.domain}`); // that it was given, never the value
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/store-key') {
+    const s = session;
+    await s.giveKey({ input: body.input, signature: body.signature }, () => session === s && !starting);
+    audit(who, 'store-key', `${s.id} ${s.domain}`); // that it was given, never the value
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/report-anyway') {
+    session.reportAnyway();
+    audit(who, 'report-anyway', session.id);
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/design-answer') {
+    session.answerDesign({ action: String(body.action || ''), designs: String(body.designs || '').slice(0, 5000), pictures: body.pictures });
+    audit(who, 'design-answer', `${session.id} ${body.action}`);
     return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/design-mapping') {
@@ -321,13 +353,13 @@ function restoreLast() {
 }
 
 let closing = false;
-async function shutdown(sig) {
+async function shutdown(sig, code = 0) {
   if (closing) return;
   closing = true;
   console.log(`\nPausing (${sig})…`);
   // Pause, not stop: the run stays resumable and continues when the dashboard starts again.
   if (session) await session.pause().catch(() => {});
-  process.exit(0);
+  process.exit(code);
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));

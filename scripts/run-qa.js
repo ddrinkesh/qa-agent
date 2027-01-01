@@ -3,6 +3,7 @@
 //   1 load config + secrets  2 guard  3 discover  4 checks  5 (Claude triage)  6 report
 //
 //   npm run qa -- --store <store> [--scope all|functional,a11y,...] [--theme <id>] [--devices mobile,desktop] [--browsers chromium,firefox] [--save-baseline]
+//                 [--pages home,cart]   only these kinds of pages (see scripts/lib/pages.js); without it: the whole store
 //                 [--resume results/<store>/<run>]   continue an interrupted run (finished steps are kept)
 //
 // Exit codes: 0 run complete (issues may exist) · 1 engine/config error · 2 guard blocked
@@ -24,6 +25,7 @@ import { buildReport, noTestsReason } from './build-report.js';
 import { login } from './lib/storefront-auth.js';
 import { discoveryGet } from './lib/store-fetch.js';
 import { discover } from './discover.js';
+import { cleanPages, speedPages } from './lib/pages.js';
 import { checkStorefront } from './lib/storefront-guard.js';
 
 const TAGS = { functional: ['@functional', '@checkout'], design: ['@design'], ux: ['@ux'], a11y: ['@a11y'], seo: ['@seo'], security: ['@security'] };
@@ -35,6 +37,9 @@ const scopeArg = list(args.scope, ['all']);
 const scopes = scopeArg.includes('all') ? [...SCOPES] : scopeArg;
 const unknown = scopes.filter((s) => !SCOPES.includes(s));
 if (unknown.length) die(`Unknown scope(s): ${unknown.join(', ')}. Use: all, ${SCOPES.join(', ')}`);
+
+const pages = cleanPages(args.pages);
+if (args.pages && !pages.length && !String(args.pages).includes(',')) die(`Unknown page: ${args.pages}`);
 
 let cfg;
 try {
@@ -82,7 +87,7 @@ if (args.resume) {
   })();
   if (!want.startsWith(base)) console.warn(`warning: --resume ${args.resume} is not a run of ${cfg.slug}: starting a new run`);
   else if (!old) console.warn(`warning: --resume ${args.resume} has no run.json: starting a new run`);
-  else if (String(old.theme_id) !== String(themeId || renderedTheme?.id || 'live') || [...old.scopes].sort().join() !== [...scopes].sort().join()) console.warn('warning: the earlier run used another theme or other scopes: starting a new run');
+  else if (String(old.theme_id) !== String(themeId || renderedTheme?.id || 'live') || [...old.scopes].sort().join() !== [...scopes].sort().join() || cleanPages(old.pages).join() !== pages.join()) console.warn('warning: the earlier run used another theme or other scopes: starting a new run');
   else resumed = { dir: want, meta: old };
 }
 
@@ -97,6 +102,7 @@ const meta = resumed ? { ...resumed.meta, resumed_at: [...(resumed.meta.resumed_
   target,
   rendered_theme: renderedTheme,
   scopes,
+  ...(pages.length ? { pages } : {}),
   devices: list(args.devices, cfg.devices),
   browsers: list(args.browsers, cfg.browsers),
   started_at: new Date().toISOString(),
@@ -149,7 +155,7 @@ async function step(name, fn) {
 
 function runPlaywright() {
   const grep = browserScopes.flatMap((s) => TAGS[s]).join('|');
-  const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_TARGET: target, QA_WORKERS: process.env.QA_WORKERS || (liveAudit ? '2' : '4'), QA_SCOPES: scopes.join(','), QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
+  const env = { ...process.env, QA_STORE: cfg.slug, QA_RUN_DIR: dir, QA_THEME_ID: themeId, QA_TARGET: target, QA_WORKERS: process.env.QA_WORKERS || (liveAudit ? '2' : '4'), QA_SCOPES: scopes.join(','), QA_PAGES: pages.join(','), QA_DEVICES: meta.devices.join(','), QA_BROWSERS: meta.browsers.join(',') };
   const log = fs.createWriteStream(path.join(dir, 'raw', 'playwright.log'));
   return new Promise((resolve, reject) => {
     const child = spawn('npx', ['playwright', 'test', '--grep', grep], { cwd: ROOT, env });
@@ -168,7 +174,7 @@ function runPlaywright() {
       if (!fs.existsSync(report)) return reject(new Error(`Playwright produced no report (exit ${code}). Last output: ${tail.split('\n').slice(-6).join(' | ')}`));
       // Login or setup failed: Playwright still writes a report, with 0 tests. That is a failed step, not a clean store.
       const nothingRan = noTestsReason(JSON.parse(fs.readFileSync(report, 'utf8')));
-      if (nothingRan) return reject(new Error(nothingRan));
+      if (nothingRan) return reject(new Error(pages.length && /^No (tests found|browser test)/.test(nothingRan) ? 'These kinds of checks have no test for the pages you picked' : nothingRan));
       const summary = tail.match(/(\d+ (passed|failed|flaky|skipped)[^\n]*)/g)?.slice(-4).join(', ');
       console.log(`  playwright: ${summary || `exit ${code}`}`);
       resolve({ exit: code });
@@ -231,7 +237,7 @@ if (scopes.includes('speed')) {
   await step('speed', async () => {
     // Without a login Lighthouse would measure the password page and report a good score for it.
     if (!fs.existsSync(urlsFile)) throw new Error(`Not measured: ${meta.steps.discover?.error || 'no pages to test were found'}`);
-    const r = await runSpeed(cfg, { runDir: dir, compareLive: liveAudit ? false : undefined, devices: meta.devices.includes('desktop') ? ['mobile', 'desktop'] : ['mobile'] });
+    const r = await runSpeed(cfg, { runDir: dir, templates: speedPages(cfg.speed.templates, pages), compareLive: liveAudit ? false : undefined, devices: meta.devices.includes('desktop') ? ['mobile', 'desktop'] : ['mobile'] });
     return { rows: r.rows.length };
   });
 }
