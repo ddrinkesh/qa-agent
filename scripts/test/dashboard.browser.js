@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { Session } from '../dashboard/session.js';
 import { ROOT } from '../lib/config.js';
+import { here } from '../lib/platform.js';
 
 const make = (over) => Object.assign(Object.create(Session.prototype), {
   _chain: Promise.resolve(), previews: {}, abort: new AbortController(), phases: [{ key: 'fix', status: 'pending', progress: 0 }], notes: [], log: [],
@@ -34,10 +35,11 @@ test('issue cards: an unstable finding stays unstable, whatever the AI says', ()
 });
 
 test('locked store: the run stops with the reason, and an empty run is listed as not checked', async () => {
+  fs.mkdirSync(path.join(ROOT, 'results', 'selftest'), { recursive: true });
   const dir = fs.mkdtempSync(path.join(ROOT, 'results', 'selftest', 'locked-'));
   const error = 'Storefront is password protected but X_PASSWORD is not set in .env';
   fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({ steps: { playwright: { status: 'error', error } } }));
-  const script = `console.log('Run x → ${path.relative(ROOT, dir)}'); process.exitCode = 3`;
+  const script = `console.log(${JSON.stringify(`Run x → ${path.relative(ROOT, dir)}`)}); process.exitCode = 3`;
   const s = make({ slug: 'selftest', input: {}, cfg: {}, devTheme: { id: '1' }, engineDirs: {}, phases: [{ key: 'scan', status: 'running', progress: 0 }], engineEnv: () => process.env, spawnTracked: () => spawn(process.execPath, ['-e', script]) });
   await assert.rejects(s.runEngine(['functional'], 'scan'), /password protected/);
 
@@ -48,7 +50,7 @@ test('locked store: the run stops with the reason, and an empty run is listed as
 });
 
 test('review screen: sure bugs and doubts are apart, gaps are shown, choices are remembered', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', JSON.stringify(['functional', 'design', 'ux', 'a11y', 'seo', 'speed', 'code', 'security']));
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', JSON.stringify(['functional', 'design', 'ux', 'a11y', 'seo', 'speed', 'code', 'security']));
   const item = (id, over) => ({ id, kind: 'issue', plain: `Problem ${id}`, title: id, severity: 'high', category: 'bug', area: 'functional', fix_type: 'safe', pages: ['/'], devices: ['mobile-chromium'], ...over });
   let state = {
     id: 'r1', status: 'awaiting_approval', input: {}, phases: [], log: [], previews: {}, fixes: [], files: {},
@@ -117,7 +119,7 @@ test('review screen: sure bugs and doubts are apart, gaps are shown, choices are
 });
 
 test('navigation: Home is always reachable, the open checkup is one click away, one checkup at a time', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional","seo"]');
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional","seo"]');
   const base = { id: 'r1', domain: 'one.myshopify.com', input: {}, phases: [], log: [], previews: {}, fixes: [], files: {}, counts: {}, items: [{ id: 'A', kind: 'issue', plain: 'Problem A', title: 'A', severity: 'high', category: 'bug', area: 'functional', fix_type: 'safe', pages: ['/'], devices: [] }], notes: [], notTested: [] };
   let state = { ...base, status: 'awaiting_approval' };
   const posts = [];
@@ -214,7 +216,7 @@ test('navigation: Home is always reachable, the open checkup is one click away, 
 });
 
 test('running screen: updates in place, fits a phone, asks other servers for nothing, holds still on request', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional"]');
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional"]');
   const run = (n, at) => ({
     id: 'r1', status: 'running', domain: 'one.myshopify.com', input: { devices: ['mobile'] }, log: [], previews: {}, fixes: [], files: {}, counts: {}, items: [], notes: [], notTested: [], progress: 40,
     phases: [{ key: 'scan', label: 'Check the store', status: 'running', progress: 50, detail: `Browser tests ${n}/20`, started: Date.now() }],
@@ -265,7 +267,7 @@ test('running screen: updates in place, fits a phone, asks other servers for not
 });
 
 test('home screen: pointing at a number shows how that is checked, by mouse, keyboard and touch', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional"]');
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional"]');
   const browser = await chromium.launch();
   const open = async (options) => {
     const page = await (await browser.newContext(options)).newPage();
@@ -361,7 +363,7 @@ test('home screen: pointing at a number shows how that is checked, by mouse, key
 });
 
 test('done screen: a fix without a code change is never shown as solved', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional"]');
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', '["functional"]');
   const fix = (title, status, outcome) => ({ key: title, ids: [title], title, status, outcome, kind: 'safe', summary: 'Summary', files: [] });
   const base = { id: 'd1', status: 'done', domain: 'one.myshopify.com', input: {}, log: [], phases: [], previews: {}, files: {}, counts: {}, items: [], notes: [], notTested: [], progress: 100 };
   const browser = await chromium.launch();
@@ -433,7 +435,7 @@ test('report only: no GitHub link, no clone, no preview upload, no fixes', async
 });
 
 test('report only: chosen in the wizard, the plan says what is tested, the done screen shows the findings', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', JSON.stringify(['functional', 'design', 'ux', 'code']));
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', JSON.stringify(['functional', 'design', 'ux', 'code']));
   let state = { status: 'idle' };
   let started = null;
   const browser = await chromium.launch();
@@ -521,7 +523,7 @@ test('report only: chosen in the wizard, the plan says what is tested, the done 
 });
 
 test('special requests: asked in the wizard, kept for the store, answers on the running, review and done screens', async () => {
-  const html = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', JSON.stringify(['functional', 'design', 'ux']));
+  const html = fs.readFileSync(path.join(here(import.meta.url), '..', 'dashboard', 'public', 'index.html'), 'utf8').replace('__QA_SCOPES__', JSON.stringify(['functional', 'design', 'ux']));
   let state = { status: 'idle' };
   let started = null;
   const browser = await chromium.launch();

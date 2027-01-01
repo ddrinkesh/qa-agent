@@ -12,6 +12,7 @@ import { parseArgs, die } from './lib/args.js';
 import { loadStore, ROOT } from './lib/config.js';
 import { runShopify } from './lib/shopify-cli.js';
 import { isAgentDuplicate, workThemeDir } from './lib/state.js';
+import { isMain } from './lib/platform.js';
 
 export const PULLED_MARKER = '.qa-pulled';
 
@@ -50,7 +51,7 @@ export async function resolveThemePath(cfg, themeId, { refresh = false } = {}) {
   return { path: dir, source: 'pulled' };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   if (!args.store) die('Usage: node scripts/pull-theme.js --store <store> [--theme <id>] [--refresh]');
   const cfg = loadStore(args.store, { scopes: [] });

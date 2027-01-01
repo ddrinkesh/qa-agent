@@ -24,7 +24,7 @@
     "safe-push": "node scripts/safe-push.js",
     "pull": "node scripts/pull-theme.js",
     "secret-scan": "node scripts/security-scan.js --repo",
-    "prepare": "git config core.hooksPath .githooks || true",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "selftest:e2e": "node scripts/test/e2e.js",
     "selftest:browser": "node --test scripts/test/design.browser.js scripts/test/dashboard.browser.js scripts/test/password.browser.js scripts/test/speed.browser.js scripts/test/requests.browser.js scripts/test/update.browser.js scripts/test/blocked.browser.js scripts/test/pages.browser.js",
     "selftest:clean": "node scripts/test/clean.js",

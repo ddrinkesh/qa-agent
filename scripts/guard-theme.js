@@ -11,6 +11,7 @@
 import { parseArgs } from './lib/args.js';
 import { loadStore } from './lib/config.js';
 import { listThemes } from './lib/shopify-cli.js';
+import { isMain } from './lib/platform.js';
 
 export function evaluateGuard(themes, themeId) {
   const id = String(themeId).replace(/\D/g, '');
@@ -33,7 +34,7 @@ export async function guard(cfg, themeId) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   const themeId = args._[0] || args.theme;
   const store = args.store || process.env.QA_STORE;

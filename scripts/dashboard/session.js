@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT, SCOPES, loadStore, storePath, asReportOnly, storefrontUrl, secret } from '../lib/config.js';
 import { registerDuplicate, writeJson, STATE_DIR } from '../lib/state.js';
@@ -37,6 +37,7 @@ import { recordHistory, fileUrl } from './ops.js';
 import { LiveStory } from './live.js';
 import { ghCredentialArgs } from '../lib/git-auth.js';
 import { spawnGroup, killTree, availableMb } from '../lib/procs.js';
+import { IS_WIN, execCommand } from '../lib/platform.js';
 
 /**
  * Make CLI output readable in the dashboard log: drop ANSI codes, box-drawing and block
@@ -578,7 +579,7 @@ export class Session extends EventEmitter {
    * Store text reaches these prompts, so an injected instruction cannot reach anything else.
    */
   claudeSandbox(edit) {
-    const read = [this.clone, path.join(ROOT, '.claude'), path.join(ROOT, 'results', this.slug)].filter(Boolean).join(':');
+    const read = [this.clone, path.join(ROOT, '.claude'), path.join(ROOT, 'results', this.slug)].filter(Boolean).join(path.delimiter);
     return { QA_READ_ROOTS: read, ...(edit ? { QA_EDIT_ROOT: this.clone } : {}) };
   }
   spawnTracked(cmd, args, opts) {
@@ -822,7 +823,9 @@ export class Session extends EventEmitter {
     const cred = /^https:\/\/github\.com\//.test(url) ? await ghCredentialArgs() : [];
     if (cred.length) this.say('Git has no saved login; using the GitHub CLI login for this download');
     return new Promise((resolve, reject) => {
-      const args = [...cred, 'clone', '--progress', '--single-branch', ...(branch ? ['--branch', branch] : []), '--', url, this.clone];
+      // Git for Windows can rewrite line endings and refuses long paths: keep the theme files exactly as they are.
+      const exact = IS_WIN ? ['--config', 'core.autocrlf=false', '--config', 'core.longpaths=true'] : [];
+      const args = [...cred, 'clone', ...exact, '--progress', '--single-branch', ...(branch ? ['--branch', branch] : []), '--', url, this.clone];
       const child = this.spawnTracked('git', args, { cwd: ROOT, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
       let tail = '';
       child.stderr.on('data', (d) => {
@@ -1553,7 +1556,7 @@ export class Session extends EventEmitter {
     this.changed();
     const exec = (cmd, args) =>
       new Promise((resolve, reject) =>
-        execFile(cmd, args, { cwd: this.clone, timeout: 180_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) => (err ? reject(new Error(redact(String(stderr || err.message)).trim().split('\n').slice(-2).join(' '))) : resolve(String(stdout).trim()))),
+        execCommand(cmd, args, { cwd: this.clone, timeout: 180_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) => (err ? reject(new Error(redact(String(stderr || err.message)).trim().split('\n').slice(-2).join(' '))) : resolve(String(stdout).trim()))),
       );
     (async () => {
       try {

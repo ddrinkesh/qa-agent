@@ -4,6 +4,7 @@
 import { spawnGroup, killTree } from './procs.js';
 import { ROOT } from './config.js';
 import { redact } from './redact.js';
+import { toPosix } from './platform.js';
 
 /** Claude's plan limit or credit is used up: the next call would fail the same way. */
 export const isUsageLimit = (msg) => /usage limit reached|hit your [\w -]*limit|limit (will )?resets? |credit balance is too low/i.test(String(msg || ''));
@@ -15,7 +16,7 @@ function describeTool(name, input = {}) {
   const store = name.match(/^mcp__store__(\w+)$/)?.[1];
   if (store) return short({ open: `opening ${input.page || '/'}${input.screen ? ` on ${input.screen}` : ''}`, type: `typing "${input.text || ''}"`, find: `looking for "${input.text || ''}"`, screenshot: 'taking a screenshot', restart: 'starting again as a new visitor', page_facts: 'reading the page facts', cart: 'reading the cart', look: 'looking at the page' }[store] || `${store} ${input.option || input.key || input.to || ''}`.trim());
   const p = input.file_path || input.path || input.pattern || input.command || input.nodeId || '';
-  const rel = String(p).replace(ROOT + '/', '');
+  const rel = toPosix(String(p)).replace(toPosix(ROOT) + '/', '');
   const figma = name.match(/^mcp__.*figma.*__(\w+)$/);
   const verb = figma ? `Figma ${figma[1].replace(/_/g, ' ')}` : { Read: 'Reading', Edit: 'Editing', Write: 'Writing', Grep: 'Searching', Glob: 'Listing', MultiEdit: 'Editing' }[name] || name;
   return short(`${verb} ${rel}`.trim());
@@ -55,7 +56,7 @@ export function extractJson(text) {
  * @param {AbortSignal} [o.signal]
  */
 export function runClaude({ prompt, allowedTools, tools, mcp, permissionMode = 'default', onEvent = () => {}, onServers, timeoutMs = 20 * 60_000, signal, env = {} } = {}) {
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permissionMode, '--allowedTools', allowedTools.join(','), '--disallowedTools', 'Bash,WebFetch,WebSearch,Agent,Task,NotebookEdit'];
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permissionMode, '--allowedTools', allowedTools.join(','), '--disallowedTools', 'Bash,PowerShell,WebFetch,WebSearch,Agent,Task,NotebookEdit'];
   if (tools !== undefined) args.push('--tools', tools);
   if (mcp) {
     args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: mcp }));

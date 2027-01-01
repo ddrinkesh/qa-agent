@@ -13,6 +13,7 @@ import { SECRET_PATTERNS, mask } from './lib/redact.js';
 import { finding } from './lib/findings.js';
 import { themeFiles, isMinified, lineAt, scriptBlocks, activeCode } from './lib/theme-files.js';
 import { ROOT } from './lib/config.js';
+import { isMain } from './lib/platform.js';
 
 const GENERIC_SECRET = /\b(api[_-]?key|secret|password|private[_-]?key|access[_-]?token)\b["']?\s*[:=]\s*["']([A-Za-z0-9_\-]{12,})["']/i;
 
@@ -284,7 +285,7 @@ export function scanRepo() {
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   if (args.repo) {
     const res = scanRepo();

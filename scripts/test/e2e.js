@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { ROOT } from '../lib/config.js';
+import { PLAYWRIGHT, ROOT } from '../lib/config.js';
 import { buildReport } from '../build-report.js';
 import { loadStore } from '../lib/config.js';
 import { checkStorefront } from '../lib/storefront-guard.js';
@@ -48,7 +48,7 @@ try {
   expect(session.store_hosts?.includes('127.0.0.1'), `login reports the public domain (${session.store_hosts})`);
 
   const env = { ...process.env, QA_BASE_URL: `http://localhost:${PORT}`, QA_STORE: 'selftest', QA_RUN_DIR: dir, QA_THEME_ID: '123456789', QA_DEVICES: 'mobile,desktop', QA_BROWSERS: 'chromium' };
-  const pw = spawnSync('npx', ['playwright', 'test', '--grep', '@functional|@a11y|@seo|@ux|@security', '--reporter=json'], { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const pw = spawnSync(process.execPath, [PLAYWRIGHT, 'test', '--grep', '@functional|@a11y|@seo|@ux|@security', '--reporter=json'], { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   fs.mkdirSync(path.join(dir, 'raw'), { recursive: true });
   if (!fs.existsSync(path.join(dir, 'raw', 'playwright.json'))) fs.writeFileSync(path.join(dir, 'raw', 'playwright.json'), pw.stdout);
   const r = buildReport(dir);

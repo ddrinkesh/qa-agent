@@ -6,11 +6,13 @@
 // (out of memory, closed window, power loss) its children keep running: reapOrphans() on
 // the next start ends the groups whose owner is gone, so a resumed run does not find
 // port 9292 taken or half the memory used by browsers nobody is watching.
+// Windows has no process groups: there the process tree is ended with taskkill.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { STATE_DIR } from './state.js';
+import { IS_MAC, IS_WIN, endTree, spawnCommand, startedAt } from './platform.js';
 
 const FILE = path.join(STATE_DIR, 'procs.json');
 
@@ -22,6 +24,14 @@ function startTime(pid) {
   } catch {
     return null;
   }
+}
+/** Is this still the process we started? Pids are reused, so when in doubt the answer is no. */
+function sameProcess(e) {
+  if (!alive(e.pid)) return false;
+  if (e.start) return startTime(e.pid) === e.start;
+  const at = Date.parse(e.at);
+  const started = startedAt(e.pid); // no /proc: compare with the time it was written down
+  return !!started && Math.abs(started - at) < 5000;
 }
 const alive = (pid) => {
   try {
@@ -54,6 +64,7 @@ function write(list) {
 /** Send a signal to the child's whole process group; falls back to the child alone. */
 export function killTree(child, sig = 'SIGTERM') {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (IS_WIN && endTree(child.pid)) return;
   try {
     process.kill(-child.pid, sig);
   } catch {
@@ -67,7 +78,7 @@ export function killTree(child, sig = 'SIGTERM') {
 
 /** spawn() in a new process group, recorded until it exits. Same arguments as spawn(). */
 export function spawnGroup(cmd, args, opts = {}, label = cmd) {
-  const child = spawn(cmd, args, { ...opts, detached: process.platform !== 'win32' });
+  const child = spawnCommand(cmd, args, { ...opts, detached: !IS_WIN });
   if (child.pid) {
     const entry = { pid: child.pid, owner: process.pid, label, start: startTime(child.pid), at: new Date().toISOString() };
     write([...read().filter((e) => e.pid !== child.pid), entry]);
@@ -89,7 +100,11 @@ export function reapOrphans(log = () => {}) {
       keep.push(e);
       continue;
     }
-    if (!alive(e.pid) || (e.start && startTime(e.pid) !== e.start)) continue; // gone, or pid reused
+    if (!sameProcess(e)) continue; // gone, or pid reused
+    if (IS_WIN) {
+      if (endTree(e.pid)) killed.push(e);
+      continue;
+    }
     try {
       process.kill(-e.pid, 'SIGTERM');
     } catch {
@@ -106,7 +121,7 @@ export function reapOrphans(log = () => {}) {
     log(`Ended ${killed.length} process(es) left over from the last run: ${killed.map((k) => k.label).join(', ')}`);
     setTimeout(() => {
       for (const e of killed) {
-        if (!alive(e.pid) || startTime(e.pid) !== e.start) continue;
+        if (IS_WIN || !sameProcess(e)) continue;
         try {
           process.kill(-e.pid, 'SIGKILL');
         } catch {
@@ -118,13 +133,24 @@ export function reapOrphans(log = () => {}) {
   return killed;
 }
 
-/** MemAvailable in MB (Linux), or free memory elsewhere. */
+/** Memory that programs can still get, in MB. */
 export function availableMb() {
   try {
     const m = fs.readFileSync('/proc/meminfo', 'utf8').match(/MemAvailable:\s+(\d+)/);
     if (m) return Math.round(Number(m[1]) / 1024);
   } catch {
     /* not Linux */
+  }
+  if (IS_MAC) {
+    // os.freemem() leaves out memory macOS gives back when asked, so it is always close to 0.
+    try {
+      const s = execFileSync('vm_stat', { encoding: 'utf8' });
+      const pages = ['free', 'inactive', 'speculative', 'purgeable'].reduce((n, k) => n + Number(s.match(new RegExp(`Pages ${k}:\\s+(\\d+)`))?.[1] || 0), 0);
+      const size = Number(s.match(/page size of (\d+)/)?.[1] || 4096);
+      if (pages) return Math.round((pages * size) / 1048576);
+    } catch {
+      /* fall through */
+    }
   }
   return Math.round(os.freemem() / 1048576);
 }

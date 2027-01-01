@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { ROOT } from '../lib/config.js';
+import { PLAYWRIGHT, ROOT } from '../lib/config.js';
 import { buildReport } from '../build-report.js';
 
 const PORT = 5100 + Math.floor(Math.random() * 300); // not 5060-5061: Chromium blocks them
@@ -22,7 +22,7 @@ const expect = (ok, label) => {
 };
 try {
   const env = { ...process.env, QA_BASE_URL: `http://localhost:${PORT}`, QA_STORE: 'selftest', QA_RUN_DIR: dir, QA_THEME_ID: '123456789', QA_SCOPES: scopes.join(','), QA_DEVICES: 'mobile,desktop', QA_BROWSERS: 'chromium', QA_SELECTORS: 'custom' };
-  const pw = spawnSync('npx', ['playwright', 'test', '--grep', '@functional|@design|@ux'], { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const pw = spawnSync(process.execPath, [PLAYWRIGHT, 'test', '--grep', '@functional|@design|@ux'], { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   fs.writeFileSync(path.join(dir, 'raw', 'playwright.log'), pw.stdout);
   const r = buildReport(dir);
   for (const i of r.issues) console.log(`  ${i.severity} ${i.check} [${i.certainty || '-'}] ${i.title} | ${i.pages} | ${i.devices} | ${String(i.actual || i.evidence || '').slice(0, 200)}`);

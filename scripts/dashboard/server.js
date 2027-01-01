@@ -13,7 +13,6 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream';
 import { parseArgs } from '../lib/args.js';
 import { ROOT, SCOPES, listStores } from '../lib/config.js';
@@ -24,12 +23,13 @@ import { reapOrphans, killTree } from '../lib/procs.js';
 import { STATE_DIR } from '../lib/state.js';
 import { MAX_BYTES, pictureLinks, savePicture } from '../design/pictures.js';
 import { cleanPages } from '../lib/pages.js';
+import { here, openUrl } from '../lib/platform.js';
 
 const args = parseArgs();
 const PORT = Number(args.port || process.env.QA_DASHBOARD_PORT || 4317);
 const BIND = '127.0.0.1';
 const SCHEME = 'http';
-const PUBLIC = path.join(path.dirname(new URL(import.meta.url).pathname), 'public');
+const PUBLIC = path.join(here(import.meta.url), 'public');
 const SERVE_ROOTS = [path.join(ROOT, 'results'), path.join(ROOT, 'reports')].map((p) => p + path.sep);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.pdf': 'application/pdf', '.svg': 'image/svg+xml', '.json': 'application/json' };
 // Allowed Host headers: a DNS-rebinding page arrives with its own host name and is refused.
@@ -315,7 +315,7 @@ server.listen(PORT, BIND, () => {
   const local = `${SCHEME}://localhost:${PORT}/`;
   console.log(`\nNarad (Shopify QA dashboard) is running. Teeno lok ki khabar.\n\n  Open: ${local}  (this PC only)`);
   console.log('\nKeep this window open. Ctrl+C pauses the dashboard: a running QA continues from the same step when Narad starts again.\n');
-  if (args.open) spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [local], { stdio: 'ignore', detached: true }).unref();
+  if (args.open) openUrl(local);
   restoreLast();
 });
 

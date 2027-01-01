@@ -2,11 +2,11 @@
 // Git does not use `gh auth login` unless `gh auth setup-git` was run. When git has no
 // credential helper but gh is logged in, the dashboard passes gh as the helper for
 // github.com, for that one git command only (nothing is written to git config).
-import { execFile } from 'node:child_process';
+import { execCommand } from './platform.js';
 
 const run = (cmd, args, timeout = 15_000) =>
   new Promise((resolve) => {
-    execFile(cmd, args, { timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) =>
+    execCommand(cmd, args, { timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } }, (err, stdout, stderr) =>
       resolve({ ok: !err, out: String(stdout || ''), err: String(stderr || '') }),
     );
   });

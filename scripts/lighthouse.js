@@ -18,6 +18,7 @@ import { authStatePath, newRunId, runDir as mkRunDir, writeJson } from './lib/st
 import { LIGHTHOUSE_BLOCKED } from './lib/tracking.js';
 import { redact } from './lib/redact.js';
 import { blockWritesPuppeteer } from './lib/write-block.js';
+import { isMain } from './lib/platform.js';
 
 const median = (arr) => {
   const s = [...arr].sort((a, b) => a - b);
@@ -253,7 +254,7 @@ export async function runSpeed(cfg, { runDir, templates, devices = ['mobile', 'd
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   if (!args.store) die('Usage: node scripts/lighthouse.js --store <store> [--run-dir dir] [--templates a,b] [--devices mobile,desktop] [--runs 3] [--no-live]');
   const cfg = loadStore(args.store, { scopes: ['speed'] });

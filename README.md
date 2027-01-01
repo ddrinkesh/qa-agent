@@ -13,7 +13,7 @@ Narad visits a store like a shopper on a phone, a tablet and a big screen, finds
 ![Node](https://img.shields.io/badge/node-20%2B-1A3580?style=for-the-badge)
 ![Live theme](https://img.shields.io/badge/live%20theme-never%20changed-10245C?style=for-the-badge)
 
-[Install](#-install-once-10-minutes) · [First start](#-first-start) · [Run a checkup](#-run-a-checkup) · [Special requests](#-special-requests) · [What you get](#-what-you-get) · [Help](#-something-red-quick-fixes) · [FAQ](#-faq)
+[Quick start](#-quick-start) · [Install](#-install-once-10-minutes) · [Start and stop](#-start-and-stop) · [Run a checkup](#-run-a-checkup) · [Special requests](#-special-requests) · [What you get](#-what-you-get) · [Help](#-something-red-quick-fixes) · [FAQ](#-faq)
 
 <br>
 
@@ -64,13 +64,30 @@ Narad visits a store like a shopper on a phone, a tablet and a big screen, finds
 
 ---
 
+## ⚡ Quick start
+
+With Node.js 20+, Git and Claude Code installed, the same commands work on **Windows, macOS and Linux**:
+
+```bash
+git clone https://github.com/ddrinkesh/qa-agent.git
+cd qa-agent
+npm install
+npx playwright install chromium
+npm run install-launcher
+claude auth login
+```
+
+Then double-click the **Narad** icon on your desktop. That is all you need for **Report only**. The next parts explain each step, and what **Check and fix** needs.
+
+---
+
 ## 🧰 Before you start
 
 Tick these off once. Later, the light at the top right of Narad (**Ready to check**, or **1 thing to set up**) opens the same list in green and red.
 
 | | What | Why Narad needs it | How to get it |
 |:---:|---|---|---|
-| ☐ | **Linux PC** | The `qa` command and desktop icon are made for Linux | macOS works with `npm run dashboard -- --open` · Windows: no launcher yet |
+| ☐ | **Linux, macOS or Windows 10/11** | Narad runs on all three | On Windows use [Git for Windows](https://git-scm.com/download/win) with Git Bash: the safety checks need it |
 | ☐ | **Node.js 20+** | Runs Narad | [nodejs.org](https://nodejs.org) or `nvm install 20` |
 | ☐ | **Claude Code**, logged in | AI review, special requests and fixes | `claude auth login` |
 | ☐ | **Git** + your name | Downloads theme code, commits fixes | `git config --global user.name "Your Name"` |
@@ -110,12 +127,13 @@ npm run install-launcher
 ```
 
 You get:
-- the command `qa` in `~/.local/bin`
-- a **Narad** icon on your desktop and in the app menu
+- the command `qa` (Linux and macOS: in `~/.local/bin` · Windows: in `%LOCALAPPDATA%\Microsoft\WindowsApps`)
+- a **Narad** icon on your desktop, and in the app menu (Linux) or Start menu (Windows)
 
 > [!TIP]
 > Does the icon show a warning? Right-click it and choose **Allow Launching**.<br>
-> Does the terminal say `qa: command not found`? Log out and in again, so `~/.local/bin` is on your `PATH`.
+> Does the terminal say `qa: command not found`? Linux: log out and in again, so `~/.local/bin` is on your `PATH`. macOS: run the line that the installer printed. Windows: open a new terminal.<br>
+> Moved the `qa-agent` folder? Run `npm run install-launcher` again.
 
 **4. Log in to the tools, once per PC**
 
@@ -126,13 +144,21 @@ shopify theme list --store <shop>.myshopify.com       # once per client store, f
 
 ---
 
-## 👋 First start
+## 👋 Start and stop
 
-Double-click the **Narad** icon, or type:
+| | 🪟 Windows | 🍎 macOS | 🐧 Linux |
+|---|---|---|---|
+| **Start with a click** | **Narad** on the desktop or in the Start menu | **Narad.command** on the desktop | **Narad** on the desktop or in the app menu |
+| **Start from a terminal** | `qa` | `qa` | `qa` |
+| **Stop** | Close the Narad window, or `Ctrl+C` in it | `Ctrl+C` in the Narad window | Close the Narad window, or `Ctrl+C` in it |
+
+No icon and no `qa` command? This always works, from the `qa-agent` folder:
 
 ```bash
-qa
+npm run dashboard -- --open
 ```
+
+Started this way, Narad does not start again by itself after a crash. Your checkup is still saved: start Narad again and press **Continue**.
 
 A terminal window opens and the dashboard opens in your browser at **http://localhost:4317/**.
 
@@ -297,6 +323,9 @@ Click the light at the top right (**Ready to check**, or **1 thing to set up**) 
 | *"Claude's usage limit is reached."* | Wait until the limit resets, then **Continue**. Finished work is saved |
 | *"Shopify stopped me."* | Shopify takes Narad for a bot. Give it the store's **Crawler access** key, see below |
 | *"Lost touch with Narad. Reconnecting…"* | Did you close the Narad terminal? Run `qa` again |
+| `qa` is not found | Open a new terminal. Still not found? Run `npm run install-launcher` in the `qa-agent` folder and read its note |
+| The icon does nothing, or the `qa-agent` folder was moved | Run `npm run install-launcher` again in the `qa-agent` folder |
+| Windows: *"running scripts is disabled on this system"* | PowerShell blocks `npm`. Use Git Bash or Command Prompt for the install steps |
 | Terminal says *"Port 4317 is already in use"* | Narad is already running. Open http://localhost:4317/ |
 
 <details>
@@ -341,9 +370,10 @@ For runs from the terminal (`npm run qa`), add it by hand:
 cd qa-agent
 git pull
 npm install
+npm run install-launcher     # only needed when the icon or the qa command is missing
 ```
 
-Then close the Narad terminal and run `qa` again.
+Then close the Narad window and start Narad again.
 
 <details>
 <summary><b>🧹 Uninstall</b></summary>
@@ -351,9 +381,13 @@ Then close the Narad terminal and run `qa` again.
 <br>
 
 ```bash
-rm ~/.local/bin/qa
-rm ~/.local/share/applications/shopify-qa.desktop ~/Desktop/shopify-qa.desktop
+# Linux
+rm ~/.local/bin/qa ~/.local/share/applications/shopify-qa.desktop ~/Desktop/shopify-qa.desktop
+# macOS
+rm ~/.local/bin/qa ~/Desktop/Narad.command
 ```
+
+Windows: delete `%LOCALAPPDATA%\Microsoft\WindowsApps\qa.cmd` and the **Narad** icons on the desktop and in the Start menu.
 
 Then delete the `qa-agent` folder. Your reports are in `qa-agent/reports/`: copy them first if you need them.
 

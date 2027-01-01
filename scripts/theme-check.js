@@ -11,6 +11,7 @@ import { ROOT } from './lib/config.js';
 import { runShopify, parseJsonOutput } from './lib/shopify-cli.js';
 import { finding } from './lib/findings.js';
 import { writeJson } from './lib/state.js';
+import { isMain } from './lib/platform.js';
 
 const SEV = { error: 'high', warning: 'low', suggestion: 'low', info: 'low', style: 'low' };
 // Theme Check errors by real impact (CLAUDE.md severity). Unlisted errors stay High.
@@ -89,7 +90,7 @@ export async function themeCheck(themePath, { store } = {}) {
   return { summary, issues: norm, findings, saveBaseline };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = parseArgs();
   if (!args.path) die('Usage: node scripts/theme-check.js --path <theme_dir> [--store <store>] [--out file.json] [--save-baseline]');
   const r = await themeCheck(path.resolve(args.path), { store: args.store });

@@ -2,18 +2,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { execFile } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { ROOT } from '../lib/config.js';
 import { STATE_DIR } from '../lib/state.js';
 import { runClaude, extractJson } from '../lib/claude-headless.js';
 import { gitAuthStatus } from '../lib/git-auth.js';
+import { execCommand } from '../lib/platform.js';
 
 export const DASH_DIR = process.env.QA_DASHBOARD_DIR || path.join(STATE_DIR, 'dashboard');
 
 const run = (cmd, args, timeout = 20_000) =>
   new Promise((resolve) => {
-    execFile(cmd, args, { timeout, env: { ...process.env, NO_COLOR: '1', SHOPIFY_CLI_NO_ANALYTICS: '1' } }, (err, stdout, stderr) => resolve({ ok: !err, code: err?.code, out: String(stdout || ''), err: String(stderr || '') }));
+    execCommand(cmd, args, { timeout, env: { ...process.env, NO_COLOR: '1', SHOPIFY_CLI_NO_ANALYTICS: '1' } }, (err, stdout, stderr) => resolve({ ok: !err, code: err?.code, out: String(stdout || ''), err: String(stderr || '') }));
   });
 
 /** One value for the code in a folder (tests left out). It changes when a file changes. */

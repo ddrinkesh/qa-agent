@@ -22,6 +22,7 @@ import { isBeacon } from './lib/tracking.js';
 import { redact } from './lib/redact.js';
 import { agentDecision, storeHosts, hostOf, isWrite } from '../tests/support/safety.js';
 import { markedShot } from '../tests/support/mark.js';
+import { isMain } from './lib/platform.js';
 
 const MAX_STEPS = 80; // one request, not a tour of the store
 const MAX_TEXT = 24_000; // characters of a page in one answer
@@ -399,7 +400,7 @@ function serve(browser) {
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, end);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const a = parseArgs(process.argv.slice(2));
   const cfg = loadStore(a.store, { scopes: ['functional'] });
   let hosts = [];
