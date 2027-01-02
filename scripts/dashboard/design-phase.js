@@ -74,6 +74,7 @@ export const designMethods = {
     const d = this.design;
     if (!d.links.length) return;
     d.status = 'fetching';
+    d.tries = (d.tries || 0) + 1; // the page shows each answer, also when it is the same one again
     let opened;
     this._designOpen = new Promise((resolve) => (opened = resolve));
     const pages = cleanPages(this.input.pages);
@@ -400,6 +401,7 @@ export const designMethods = {
       activity: d.activity || '',
       errors: d.errors,
       why: reasons(d),
+      tries: d.tries || 0,
       link: d.links.filter((l) => l.url).map((l) => l.url).join('\n'),
       frames: d.frames.map((f) => ({ id: f.id, name: f.name, source: f.source, width: f.width, height: f.height, thumb: url(f.png) })),
       mappings: d.mappings,

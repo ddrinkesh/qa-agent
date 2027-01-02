@@ -1,6 +1,7 @@
 // Thin wrapper around the Shopify CLI. The token is passed through env
 // (SHOPIFY_CLI_THEME_TOKEN), never as a command-line argument, so it does not
-// show up in process lists or logs.
+// show up in process lists or logs. The CLI asks no questions here: it has no terminal
+// (its old --no-input flag is gone, and a flag it does not know ends the command).
 import { secret } from './config.js';
 import { redact } from './redact.js';
 import { spawnCommand } from './platform.js';
@@ -69,8 +70,20 @@ export function normaliseThemes(data) {
   }));
 }
 
-export async function listThemes(cfg) {
-  const res = await runShopify(['theme', 'list', '--json', '--no-input'], { cfg });
-  if (res.code !== 0) throw new Error(`shopify theme list failed (exit ${res.code}): ${res.stderr.trim().split('\n').slice(-3).join(' ')}`);
+/** Why a CLI command failed: 'missing' (not installed), 'login' (nobody is logged in), 'access' (this account may not open the store), or ''. */
+export function failReason({ code, stderr = '' }) {
+  const text = stderr.replace(/[\u2500-\u257f]/g, ' ').replace(/\s+/g, ' ');
+  if (code === 127 || /ENOENT/.test(text)) return 'missing';
+  if (/Authorization is required/i.test(text)) return 'login';
+  return /not authorized to use the CLI|don.t have access to this/i.test(text) ? 'access' : '';
+}
+
+/** The themes of a store. An error has .reason (see failReason). */
+export async function listThemes(cfg, { timeoutMs } = {}) {
+  const res = await runShopify(['theme', 'list', '--json'], { cfg, timeoutMs });
+  if (res.code !== 0) {
+    const text = res.stderr.replace(/[\u2500-\u257f]/g, ' ').replace(/\s+/g, ' ').trim(); // the CLI draws a box around it
+    throw Object.assign(new Error(`shopify theme list failed (exit ${res.code}): ${text.slice(-400)}`), { reason: failReason(res) });
+  }
   return normaliseThemes(parseJsonOutput(res.stdout));
 }

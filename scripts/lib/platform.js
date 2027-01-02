@@ -106,6 +106,29 @@ export function startedAt(pid) {
   }
 }
 
+/**
+ * Run a program in a terminal window of its own, for logins that refuse to work without one.
+ * Resolves false when no window could be opened. Arguments: plain words only, checked here.
+ */
+export function openTerminal(cmd, args) {
+  if (![cmd, ...args].every((a) => /^[\w .:/-]+$/.test(a))) throw new Error('Unsafe terminal command');
+  const quoted = (list) => list.map((a) => `"${a}"`).join(' ');
+  const line = quoted([cmd, ...args]);
+  const r = resolveCommand(cmd, args);
+  const [file, argv, opts] = IS_WIN
+    ? [system32('cmd.exe'), ['/d', '/s', '/c', `"start "Narad login" ${quoted([r.file, ...r.args])}"`], { windowsVerbatimArguments: true, windowsHide: true }]
+    : IS_MAC
+      ? ['osascript', ['-e', `tell application "Terminal" to do script "${line.replace(/"/g, '\\"')}"`, '-e', 'tell application "Terminal" to activate'], {}]
+      : ['x-terminal-emulator', ['-e', cmd, ...args], { detached: true }];
+  return new Promise((resolve) => {
+    const child = spawn(file, argv, { stdio: 'ignore', ...opts });
+    child.on('error', () => resolve(false));
+    // Windows and macOS: the helper ends at once. Linux: the terminal itself stays open.
+    if (IS_WIN || IS_MAC) child.on('exit', (code) => resolve(code === 0));
+    else child.on('spawn', () => (child.unref(), resolve(true)));
+  });
+}
+
 /** Open a web page in the person's browser. Never throws: a PC without a browser only misses this. */
 export function openUrl(url) {
   if (process.env.QA_NO_BROWSER) return; // self-tests

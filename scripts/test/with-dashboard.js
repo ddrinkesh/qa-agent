@@ -14,9 +14,9 @@ const mockStore = (port, extra) => spawn(process.execPath, [path.join(ROOT, 'scr
 
 /**
  * The real dashboard from a temporary copy, next to a mock store, with a report-only checkup started.
- * claude: the source of a stand-in for the `claude` program (no AI is asked). run(page, { at, printed, store })
+ * claude: the source of a stand-in for the `claude` program (no AI is asked). programs: the same for others, by name. run(page, { at, printed, store })
  */
-export async function withDashboard({ mock: mockEnv = {}, env: more = {}, claude = '', start = {} }, run) {
+export async function withDashboard({ mock: mockEnv = {}, env: more = {}, claude = '', programs = {}, start = {} }, run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-dashboard-'));
   const at = (...p) => path.join(root, ...p);
   const write = (file, data) => (fs.mkdirSync(path.dirname(file), { recursive: true }), fs.writeFileSync(file, data));
@@ -25,7 +25,7 @@ export async function withDashboard({ mock: mockEnv = {}, env: more = {}, claude
   fs.symlinkSync(path.join(ROOT, 'node_modules'), at('node_modules'), 'junction');
   write(at('.qa-state', 'dashboard', 'profile.json'), JSON.stringify({ name: 'Tester' }));
   const [storePort, port] = [await freePort(), await freePort()];
-  if (claude) writeStub(at('stubs'), 'claude', claude);
+  for (const [name, source] of Object.entries({ ...programs, ...(claude && { claude }) })) writeStub(at('stubs'), name, source);
   const env = { ...envWithPath(at('stubs')), ...more, QA_BASE_URL: `http://127.0.0.1:${storePort}` };
   for (const k of ['QA_DASHBOARD_DIR', 'QA_THEME_ID', 'QA_LAUNCHER']) delete env[k];
   const mock = mockStore(storePort, mockEnv);
