@@ -135,7 +135,7 @@ details.tech { margin-top: 28px; } details.tech .console { margin-top: 10px; } .
 
 /* ---------- design question ---------- */
 .question { border: 2px solid var(--blue); border-radius: 3px; padding: 24px; margin-bottom: 38px; } .question h2 { margin-bottom: 4px; }
-.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 34px; margin-top: 20px; } .ways > div { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; border-top: 1px solid var(--rule); padding-top: 14px; } .ways p { color: var(--sub); flex: 1; } .ways input { min-height: 44px; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 34px; margin-top: 20px; } .ways:where(.four) { grid-template-columns: repeat(2, 1fr); } .ways > div { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; border-top: 1px solid var(--rule); padding-top: 14px; } .ways p { color: var(--sub); flex: 1; } .ways input { min-height: 44px; }
 .pics:not(:empty) { margin-top: 12px; } .pics li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; border-top: 1px solid var(--rule); padding: 9px 0; } .pics b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pics span { color: var(--sub); } .pics + .btn { margin-top: 12px; } .pagenote { margin-top: 9px; } .pagenote:empty { display: none; }
 .frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 22px; margin-top: 18px; }
 .frame { display: grid; grid-template-columns: 96px 1fr; gap: 16px; transition: opacity .2s; } .frame.off { opacity: .55; } .frame .thumb { height: 130px; border-radius: 3px; border: 1.5px solid var(--edge); background: #fff center top / cover no-repeat; } .frame.unsure .thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -189,6 +189,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgba(12, 27, 70, .68); animation: fade .16s ease-out; } .modal .box { background: var(--bg); color: var(--fg); border-radius: 3px; padding: 32px; width: min(100%, 580px); max-height: calc(100vh - 36px); overflow: auto; animation: rise .32s var(--out); outline: none; scrollbar-width: thin; scrollbar-color: #7080A8 transparent; }
 .modal .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 26px; } .modal p { margin-top: 8px; } .modal .todo { margin-top: 14px; } .ask-row { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-top: 28px; } .ask-modal .box { width: min(100%, 480px); }
 .check { border-top: 1px solid var(--rule); padding: 12px 0; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: baseline; } .check .fixtxt { grid-column: 2; background: var(--tint); border-radius: 3px; padding: 8px 12px; margin-top: 8px; }
+.conn { border-top: 1px solid var(--rule); padding: 16px 0; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 0 4px; align-items: center; } .gitname, .conn form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .gitname input[type=text], .conn input[type=text] { flex: 1 1 170px; width: auto; min-width: 0; min-height: 40px; padding: 6px 12px; } .conn form { flex: 1 1 100%; margin: 0; }
+.conn small { display: block; color: var(--sub); font-size: 15px; overflow-wrap: anywhere; } .conn .state { font-weight: 600; } .conn .more { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; } .conn select { width: auto; max-width: 100%; min-height: 40px; padding: 6px 42px 6px 12px; border-color: #7080A8; } .conn .state.ok { color: var(--ok); }
 .meet { text-align: center; } .meet > canvas { margin: -6px auto 8px; display: block; } .meet p { max-width: 46ch; margin-inline: auto; } .loks { display: flex; justify-content: center; gap: 34px; margin: 22px 0 8px; } .loks div { display: grid; justify-items: center; gap: 4px; font-weight: 600; } .loks small { color: var(--sub); font-size: 15px; } .loks .i { color: var(--link); } .made { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; color: var(--sub); margin: 20px 0 22px; }
 #toast { position: fixed; left: 50%; bottom: 26px; z-index: 70; max-width: min(92vw, 560px); transform: translate(-50%, 24px); opacity: 0; pointer-events: none; background: var(--night); color: #fff; font-weight: 600; border: 1px solid #7F97D6; border-radius: 3px; padding: 13px 20px; transition: opacity .2s, transform .34s var(--out); } #toast.show { opacity: 1; transform: translate(-50%, 0); }
 .offline { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60; width: min(94vw, 620px); display: flex; gap: 14px; background: var(--night); color: #fff; border: 1px solid #7F97D6; border-radius: 3px; padding: 14px 20px; font-weight: 600; animation: rise-x .32s var(--out); } .offline .spin { margin-top: 4px; } .offline small { display: block; font-weight: 500; color: var(--pale); font-size: 15px; } .offline code { background: #2B4A9E; }
@@ -219,13 +221,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   .step { max-width: none; }
 }
 @media (max-width: 899px) {
-  .top { column-gap: 20px; } .brand small, .dock small { display: none; } .chip-btn { max-width: 190px; }
+  .top { column-gap: 20px; } .brand small, .dock small { display: none; } .chip-btn { max-width: 190px; } #connBtn span { display: none; }
   .pcard { grid-template-columns: 110px minmax(0, 1fr); } .pcard .side { grid-column: 2; margin-left: 38px; } .two { grid-template-columns: 1fr; } .how { grid-template-columns: 1fr 1fr; } .pause-map { columns: 2; }
 }
 @media (max-width: 640px) {
   h1, .tour h1 { font-size: 32px; } .home h1 { font-size: 38px; } .lead { font-size: 17px; }
   .top { padding: 10px 16px; column-gap: 6px; } .top .right { gap: 0; min-width: 0; } #nameBtn { max-width: 78px; } .tabs { order: 3; width: 100%; } .tabs a { flex: 1; justify-content: center; padding: 9px 8px; } .brand canvas { width: 46px; height: 42px; }
-  .chip-btn { padding: 9px 6px; max-width: 132px; } #setupTxt { font-size: 0; } #setupTxt::after { content: attr(data-short); font-size: 16px; } .chip-btn .i { display: none; }
+  .chip-btn { padding: 9px 6px; max-width: 132px; } #setupTxt { font-size: 0; } #setupTxt::after { content: attr(data-short); font-size: 16px; } .chip-btn:not(#connBtn) .i { display: none; }
   .spot, .full .spot, .home .spot { min-height: 300px; } .asking .spot { min-height: 220px; } .tour .spot { min-height: 250px; } .aside { display: none; } .detail-in .demo { max-height: 190px; }
   .review .field { grid-template-columns: minmax(0, 1fr); } .review .draw { position: absolute; right: 8px; bottom: 0; width: 120px; } .review .spot { min-height: 118px; } .review .words { padding-bottom: 24px; } .sumtiles { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .facts-row { gap: 20px; }
   .legend, .legend.pages, .legend.five { grid-template-columns: 1fr 1fr; gap: 10px 14px; } .legend.three { grid-template-columns: 1fr; }
@@ -249,6 +251,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   </nav>
   <div class="right hidden" id="topRight">
     <button class="chip-btn" id="nameBtn" title="Change your name"><svg class="i" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span id="nameTxt"></span></button>
+    <button class="chip-btn" id="connBtn" aria-label="Connections" title="Connect Claude, Figma and GitHub"><span>Connections</span></button>
     <button class="chip-btn" id="setupBtn"><span class="light" id="setupLight"></span><span id="setupTxt">Checking this computer…</span></button>
   </div>
 </header>
@@ -1601,8 +1604,8 @@ window.addEventListener('hashchange', () => nav(PLACES[location.hash] || 'run'))
 $('brandBtn').onclick = () => nav('home');
 
 // ---------- is this computer ready? ----------
-async function loadHealth(figma) {
-  try { HEALTH = await api('/api/health' + (figma ? '?figma=1' : '')); } catch { return; }
+async function loadHealth() {
+  try { HEALTH = await api('/api/health'); } catch { return; }
   updateBadge();
   if (current === 'home') render(true);
 }
@@ -1630,13 +1633,98 @@ function updateBadge() {
   $('tabLight').className = `light ${open ? open[0] : ''}`;
   $('tabTxt').textContent = open ? 'Current checkup' : 'Last checkup';
 }
-const healthHtml = () => HEALTH.items.map((i) => `<div class="check"><span class="light ${esc(i.status)}"></span><div><b>${esc(i.label)}</b> <span class="muted">${esc(i.detail)}</span></div>${i.status !== 'ok' ? `<div class="fixtxt">${esc(i.fix)}</div>` : ''}</div>`).join('');
-function showSetup() {
-  const m = modal(`<h2>Is this computer ready?</h2><p class="muted">These are set up once, on the computer that runs Narad. A developer can help with red items.</p><div id="hl" style="margin-top:16px">${HEALTH ? healthHtml() : '<span class="spin"></span> Checking…'}</div><div class="row"><button class="btn small" id="hfig">Test Figma</button><button class="btn small" id="hre">Check again</button><span class="spacer"></span><button class="btn solid small" data-close>Done</button></div>`);
-  const redo = async (figma, b) => { b.disabled = true; b.innerHTML = '<span class="spin"></span>'; await loadHealth(figma); m.querySelector('#hl').innerHTML = healthHtml(); b.disabled = false; b.textContent = figma ? 'Test Figma' : 'Check again'; };
-  m.querySelector('#hfig').onclick = (e) => redo(true, e.currentTarget);
-  m.querySelector('#hre').onclick = (e) => redo(false, e.currentTarget);
+const checksHtml = (items) => items.map((i) => `<div class="check"><span class="light ${esc(i.status)}"></span><div><b>${esc(i.label)}</b> <span class="muted">${esc(i.detail)}</span></div>${i.status !== 'ok' ? `<div class="fixtxt">${esc(i.fix)}${i.connect ? `<div style="margin-top:8px"><button class="btn solid small" data-connect="${esc(i.connect)}">Connect</button></div>` : ''}${i.install ? `<div style="margin-top:8px"><button class="btn solid small" data-install="${esc(i.install)}">Install</button></div>` : ''}${i.git ? `<form class="gitname" id="gitName"><input type="text" name="name" value="${esc(i.git.name)}" placeholder="Name" aria-label="Name for the fixes" maxlength="40" required><input type="text" name="email" value="${esc(i.git.email)}" placeholder="name@company.com" aria-label="Email for the fixes" maxlength="100" required><button class="btn solid small">Save</button></form>` : ''}</div>` : ''}</div>`).join('');
+let connecting = null; // the login that is open: { b: its button, stop() }
+const LOGIN_SITE = { shopify: 'accounts.shopify.com', claude: 'claude.ai', figma: 'figma.com', github: 'github.com' };
+/**
+ * Open the login of 'claude', 'shopify', 'figma' or 'github' and wait until it is done (3 minutes, or the same button again).
+ * another: until another account is used. store: where a Shopify login is tried. True when connected.
+ */
+async function connectTo(what, b, { another = false, store = '' } = {}) {
+  if (connecting) return connecting.b === b ? connecting.stop() : toast('A login is already open. Finish or cancel that one first.'), false;
+  const label = b.textContent;
+  let stopped = false;
+  const stop = new Promise((ok) => { connecting = { b, stop: () => { stopped = true; ok(); } }; });
+  b.innerHTML = '<span class="spin"></span> Waiting. Cancel?';
+  try {
+    const r = await post('/api/connect', { what, another });
+    if (r.done) return true;
+    toast(!r.opened ? `I could not open a login window. Type this in a terminal: ${r.command}` : another ? `Log in with the other account. Does it take the old one by itself? Log out on ${LOGIN_SITE[what]} first.` : 'A login window is open. Log in there; I notice it by myself.');
+    for (const end = Date.now() + 180_000; Date.now() < end && !stopped;) {
+      await Promise.race([stop, new Promise((ok) => setTimeout(ok, 2000))]);
+      const i = stopped ? null : await Promise.race([stop, api(`/api/connections?only=${what}&store=${encodeURIComponent(store)}`).then((c) => c.items[0])]);
+      if (i?.status === 'ok' && (!another || i.account !== r.was)) return true;
+    }
+    if (!stopped) toast(another ? `It is still the same account. Log out on ${LOGIN_SITE[what]} in your browser, then try again.` : 'Not connected yet. Press Connect to try again.');
+  } catch (e) { toast(e.message); } finally { connecting = null; b.textContent = label; }
+  return false;
 }
+function showSetup() {
+  const m = modal(`<h2>Is this computer ready?</h2><p class="muted">These are set up once, on the computer that runs Narad. A developer can help with red items.</p><div id="hl" style="margin-top:16px"><span class="spin"></span> Checking…</div><div class="row"><button class="btn small" id="hre">Check again</button><span class="spacer"></span><button class="btn solid small" data-close>Done</button></div>`);
+  const hl = m.querySelector('#hl'), again = m.querySelector('#hre');
+  let links = null, failed = '';
+  const draw = () => { hl.innerHTML = (HEALTH ? checksHtml(HEALTH.items) : '') + (links ? checksHtml(links) : failed ? `<div class="check"><span class="light warn"></span><div>${esc(failed)}</div></div>` : '<div class="check"><span class="spin"></span><div>Checking Figma…</div></div>'); };
+  const load = async (fresh) => {
+    again.disabled = true; links = null; failed = ''; draw();
+    await Promise.all([fresh || !HEALTH ? loadHealth().then(draw) : null, api('/api/connections').then((c) => { links = c.items.filter((i) => !['claude', 'github'].includes(i.key)); }, (e) => { failed = e.message; }).then(draw)]); // Claude and GitHub are in the list above
+    again.disabled = false;
+  };
+  again.onclick = () => load(true);
+  hl.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = e.target.querySelector('button'); b.disabled = true;
+    try { await post('/api/git-name', { name: e.target.elements.name.value, email: e.target.elements.email.value }); toast('Saved.'); load(true); } catch (err) { toast(err.message); b.disabled = false; }
+  };
+  hl.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-install]'); if (!b) return;
+    b.disabled = true; b.innerHTML = '<span class="spin"></span> Installing. This takes some minutes…';
+    try { await post('/api/install', { what: b.dataset.install }); toast('Installed.'); load(true); } catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Install'; }
+  });
+  hl.onclick = async (e) => { const b = e.target.closest('[data-connect]'); if (b && await connectTo(b.dataset.connect, b)) { toast('Connected.'); load(true); } };
+  load(false);
+}
+/** The accounts Narad uses, each with its state and a Connect button. Each row is filled when its answer is there. */
+function showConnections() {
+  const ROWS = [['claude', 'Claude', 'The AI: reviews what I find and makes the fixes.'], ['shopify', 'Shopify', 'Only for Check and fix: makes the private preview to test on.'], ['figma', 'Figma', 'Only to compare a store with a Figma design.'], ['github', 'GitHub', 'Only for Check and fix: reads the theme code and sends the fixes.']];
+  const m = modal(`<h2>Connections</h2><p class="muted">Log in once on this computer. I never see your passwords.</p><div style="margin-top:16px">${ROWS.map(([k]) => `<div class="conn" data-conn="${k}"></div>`).join('')}</div><div class="row"><button class="btn small" id="cre">Check again</button><span class="spacer"></span><button class="btn solid small" data-close>Done</button></div>`);
+  let store = ''; // the one the Shopify login is tried on
+  const load = async ([key, name, use]) => {
+    const row = m.querySelector(`[data-conn="${key}"]`);
+    const draw = (light, note, side) => { row.innerHTML = `<span class="light ${esc(light)}"></span><div><b>${name}</b><small>${esc(use)}</small>${note ? `<small>${esc(note)}</small>` : ''}</div>${side}`; };
+    draw('', '', '<span class="state"><span class="spin"></span> Checking…</span>');
+    try {
+      const i = (await api(`/api/connections?only=${key}&store=${key === 'shopify' ? encodeURIComponent(store) : ''}`)).items[0];
+      const ok = i.status === 'ok';
+      draw(i.status, i.detail, ok ? '<span class="state ok">Connected</span>' : i.idle ? '' : `<button class="btn solid small" data-connect="${key}">Connect</button>`);
+      if (ok) row.insertAdjacentHTML('beforeend', `<div class="more">${i.accounts?.length > 1 ? `<select aria-label="GitHub account that Narad uses"><option value="">Ask me each time</option>${i.accounts.map((a) => `<option${a === i.account ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>` : ''}<button class="btn small" data-connect="${key}" data-another>Use another account</button></div>`);
+      if (key === 'shopify') { store = i.store; storeForm(row, i.stores || []); }
+      const pick = row.querySelector('select');
+      if (pick) pick.onchange = () => post('/api/github-account', { name: pick.value }).then(() => toast(pick.value ? `I use ${pick.value} from now on.` : 'Git asks you which account to use.'), (e) => toast(e.message)).then(() => load([key, name, use]));
+    } catch (e) { draw('fail', e.message, ''); if (key === 'shopify') storeForm(row, []); }
+  };
+  /** Which store the Shopify login is tried on: an account can open one store and not another. */
+  const storeForm = (row, stores) => {
+    let more = row.querySelector('.more');
+    if (!more) { more = document.createElement('div'); more.className = 'more'; row.append(more); }
+    more.insertAdjacentHTML('afterbegin', `<form><input type="text" list="knownStores" value="${esc(store)}" placeholder="shop.myshopify.com" aria-label="Store to try the login on" autocomplete="off" spellcheck="false"><datalist id="knownStores">${stores.map((s) => `<option value="${esc(s)}">`).join('')}</datalist><button class="btn small">Check</button></form>`);
+    more.querySelector('form').onsubmit = (e) => { e.preventDefault(); store = e.target.querySelector('input').value.trim(); load(ROWS.find(([k]) => k === 'shopify')); };
+  };
+  m.querySelector('#cre').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; await Promise.all(ROWS.map(load)); b.disabled = false; };
+  m.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-connect]'); if (!b) return;
+    const row = ROWS.find(([k]) => k === b.dataset.connect);
+    const another = 'another' in b.dataset, was = connecting;
+    if (another && row[0] === 'shopify') { // the account is chosen in the window of the Shopify CLI, which does not say when that is done
+      try { const r = await post('/api/connect', { what: 'shopify', another }); toast(r.opened ? 'Choose the account in the window that opened. Then press Check.' : `I could not open a login window. Type this in a terminal: ${r.command}`); } catch (err) { toast(err.message); }
+      return;
+    }
+    if (await connectTo(row[0], b, { another, store: row[0] === 'shopify' ? store : '' })) { toast(another ? `${row[1]} now uses the other account.` : `${row[1]} is connected.`); load(row); loadHealth(); }
+    else if (another && !was) load(row); // the old login may be gone
+  });
+  ROWS.forEach(load);
+}
+$('connBtn').insertAdjacentHTML('afterbegin', ic('link-2', 20));
+$('connBtn').onclick = showConnections;
 $('setupBtn').onclick = () => (runState() && away ? nav('run') : showSetup());
 
 /**
@@ -2082,7 +2170,7 @@ function renderStory(first) {
   const testing = (S.phases || []).some((p) => p.key === 'scan' && p.status === 'running');
   const scanOpen = (S.phases || []).some((p) => p.key === 'scan' && p.status === 'pending');
   const fixing = (S.fixes || []).length > 0;
-  const sig = JSON.stringify([S.id, S.status, cur?.key, S.progress, S.eta, S.live?.current, S.live?.pages?.map((p) => [p.status, p.thumb, p.problems]), S.live?.feed?.length, S.fixes?.map((f) => f.status + f.outcome), S.design?.status, S.design?.frames?.length, (S.phases || []).map((p) => p.status + p.detail), S.resumes?.length, S.workers]);
+  const sig = JSON.stringify([S.id, S.status, cur?.key, S.progress, S.eta, S.live?.current, S.live?.pages?.map((p) => [p.status, p.thumb, p.problems]), S.live?.feed?.length, S.fixes?.map((f) => f.status + f.outcome), S.design?.status, S.design?.tries, S.design?.why, S.design?.frames?.length, (S.phases || []).map((p) => p.status + p.detail), S.resumes?.length, S.workers]);
   if (!first && sig === storySig) return;
   storySig = sig;
   if (document.activeElement?.closest?.('#designQ') && !first) return; // don't disturb someone answering
@@ -2190,9 +2278,10 @@ function fixRow(f, n, num = false) {
 const TPL = { home: 'Home page', collection: 'Collection page', list_collections: 'All collections', product: 'Product page', cart: 'Cart', search: 'Search', page: 'Content page', blog_article: 'Blog article', not_found: '“Not found” page', account_login: 'Login page' };
 /** The design cannot be read: pictures, another link, or go on without it. */
 function unreadableQuestion() {
-  const D = S.design;
+  const D = S.design, login = /Figma is not connected/.test(D.why || '');
   return `<div class="question" id="designQ" data-key="unreadable"><h2>What should I do about the design?</h2><p>${esc(D.why || 'The design did not open.')}</p>
-    <div class="ways"><div><h3>Use pictures</h3><p>In Figma, select the page, Export, PNG, 1x. One picture per page. I compare how it looks; exact fonts and sizes need the link.</p><button class="btn solid" id="dPics">${ic('image', 20)}Choose pictures</button></div>
+    <div class="ways${login ? ' four' : ''}"><div><h3>Use pictures</h3><p>In Figma, select the page, Export, PNG, 1x. One picture per page. I compare how it looks; exact fonts and sizes need the link.</p><button class="btn solid" id="dPics">${ic('image', 20)}Choose pictures</button></div>
+      ${login ? '<div><h3>Connect Figma</h3><p>Log in to Figma once on this computer. Then I open the same link again.</p><button class="btn solid" id="dConnect">Connect Figma</button></div>' : ''}
       <div><h3>Try a link</h3><p>The same one again, or the link of a copy.</p><label class="sr" for="dLink">Design link</label><input type="text" id="dLink" value="${esc(D.link || '')}" autocomplete="off" spellcheck="false"><button class="btn" id="dTry">Try this link</button></div>
       <div><h3>Go on without it</h3><p>I check the store, and the report says that the design was not compared.</p><button class="btn" id="dSkip">Skip the design</button></div></div></div>`;
 }
@@ -2216,6 +2305,7 @@ function wireDesignQuestion() {
     const answer = async (b, body) => { b.disabled = true; try { document.activeElement?.blur?.(); await post('/api/design-answer', body); } catch (e) { toast(e.message); b.disabled = false; } };
     $('dSkip').onclick = (e) => answer(e.currentTarget, { action: 'skip' });
     $('dTry').onclick = (e) => answer(e.currentTarget, { action: 'link', designs: $('dLink').value });
+    if ($('dConnect')) $('dConnect').onclick = async (e) => { const designs = $('dLink').value; if (await connectTo('figma', e.currentTarget) && $('dTry')) answer($('dTry'), { action: 'link', designs }); };
     $('dPics').onclick = async (e) => { const b = e.currentTarget, got = []; await choosePictures(b, (p) => got.push(p.id)); if (got.length) answer(b, { action: 'pictures', pictures: got }); };
     return;
   }
@@ -2445,6 +2535,7 @@ function renderBlocked() {
 }
 
 // ---------- error / stopped ----------
+const NO_SHOPIFY = /No Shopify CLI access|Authorization is required/i;
 function explain(err) {
   const e = String(err || '');
   const host = hostOf(S.input?.store || S.domain || 'the store');
@@ -2452,18 +2543,19 @@ function explain(err) {
   if (/choice "Report only" was lost/.test(e)) return ['I missed your “Report only” choice.', ['An old Narad was still running in the background. Now the new one runs: press “Continue” and I only write the report.', 'Did you write special requests? I missed those too. Then press “Go to Home”, and “New” next to this store.']];
   if (/Git repo must look like/i.test(e)) return ['I need the GitHub link to fix things.', ['Start a new checkup and paste the full link of the theme, like <b>https://github.com/team/store-name</b>.', 'No link? Choose “Report only” in step 2.']];
   if (/not a Shopify theme/i.test(e)) return ['That GitHub link doesn’t contain a Shopify theme.', ['Ask your developer for the link to the theme repository (it has folders like “sections” and “templates”).', 'Start a new checkup with that link.']];
-  if (/No Shopify CLI access|Authorization is required/i.test(e)) return [`I’m not logged in to ${esc(host)} yet.`, [`On the Narad computer, someone runs this once and logs in with a staff account of the store: <code>shopify theme list --store ${esc(S.domain || host)}</code>`, 'Then press “Try again”.']];
+  if (/Shopify CLI is not installed/i.test(e)) return ['I need the Shopify CLI for this.', ['Click the light at the top right, then press “Install” next to Shopify CLI.', 'Then press “Try again”.']];
+  if (NO_SHOPIFY.test(e)) return [/with this account/.test(e) ? `This Shopify account can’t open ${esc(host)}.` : `I’m not logged in to ${esc(host)} yet.`, ['Press “Log in to Shopify” and use a staff account of the store.', 'I go on by myself after that.']];
   if (/refuses more password tries/i.test(e)) return ['Shopify doesn’t accept more password tries for now.', ['Wait a few minutes.', 'Then press “Try again”.']];
   if (/Storefront (is )?\S+ (protected|rejected)/i.test(e)) return ['The store is password protected.', ['Press “Try again”: I’ll ask you for the store password.']];
   if (/usage limit/i.test(e)) return ['Claude’s usage limit is reached.', ['Finished fixes are saved. The others wait.', 'When the limit resets (the time may be in the technical details), press “Try again”.']];
-  if (/could not verify theme role/i.test(e)) return ['Shopify didn’t answer when I double-checked the preview theme.', ['This is usually a short network or login hiccup, not a problem with the store. Nothing was changed.', `If it happens again, on the Narad computer run <code>shopify theme list --store ${esc(S.domain || host)}</code> and log in.`, 'Then press “Try again”.']];
+  if (/could not verify theme role/i.test(e)) return ['Shopify didn’t answer when I double-checked the preview theme.', ['This is usually a short network or login hiccup, not a problem with the store. Nothing was changed.', 'If it happens again, open “Connections” (top right) and check the Shopify login.', 'Then press “Try again”.']];
   if (/preview link is invalid or expired/i.test(e)) return ['That theme link doesn’t work.', ['The store showed another theme than the one in the link, so I stopped.', 'Get a fresh link: Shopify admin, Online Store, Themes, then Preview.', 'Start a new checkup with it.']];
   if (/window\.Shopify\.theme not found/i.test(e)) return ['I couldn’t find a Shopify theme at that address.', ['Open the address in your browser: is it the shop itself?', 'Start a new checkup with the shop’s address.']];
   if (/could not load storefront/i.test(e)) return ['I couldn’t open the store.', ['Open the address in your browser to see if it works.', 'Then press “Try again”.']];
   if (/LIVE theme|BLOCKED|Guard blocked/i.test(e)) return ['I stopped to keep the live store safe.', ['Something pointed me at the live theme, so I stopped before changing anything. Nothing was touched.', 'Ask a developer to look at the technical details.']];
   if (/is invalid|ENV VAR NAME/i.test(e)) return ['The saved settings for this store have a mistake.', ['Ask a developer to fix the file named in the technical details.', 'Then press “Try again”.']];
   if (/store link|Store link|not a Shopify store|Shopify\.shop/i.test(e)) return ['I couldn’t recognise that store address.', ['Use the shop’s .myshopify.com address (Shopify admin, then Settings, then Domains).', 'Start a new checkup with it.']];
-  if (/theme dev|development theme|preview_theme_id/i.test(e)) return ['I couldn’t set up the private preview.', ['Check that this computer is logged in to the store (top right: “Is this computer ready?”).', 'Press “Try again”. If it keeps happening, ask a developer.']];
+  if (/theme dev|development theme|preview_theme_id/i.test(e)) return ['I couldn’t set up the private preview.', ['Check that this computer is logged in to the store (top right: “Connections”, Shopify).', 'Press “Try again”. If it keeps happening, ask a developer.']];
   return ['Something unexpected went wrong.', ['Press “Try again”: many hiccups go away the second time.', 'If it happens again, send the technical details below to a developer.']];
 }
 function renderError(first) {
@@ -2475,11 +2567,14 @@ function renderError(first) {
   const stopped = S.status === 'stopped';
   const [title, steps0] = stopped ? ['The checkup was stopped.', ['Nothing was changed on the store.', S.resumable ? `Finished steps are saved. Press “Continue” to go on from “${esc(S.resumeFrom)}”.` : 'Start again whenever you’re ready.']] : explain(S.error);
   const steps = !stopped && S.resumable ? [...steps0.map((t) => t.replace('press “Try again”', 'press “Continue”').replace('Press “Try again”', 'Press “Continue”')), `Finished steps are saved: “Continue” goes on from “${esc(S.resumeFrom)}”, not from the beginning.`] : steps0;
+  const login = !stopped && NO_SHOPIFY.test(S.error || '');
   paint(stage({ scene: { kind: 'solo', mood: stopped ? 'smile' : 'worry', dead: stopped ? 0 : 1, key: 'error' }, cls: 'full' }, `<h1>${title}</h1>
     <div class="todo">${steps.map((t) => `<div><span>${t}</span></div>`).join('')}</div>
-    <div class="acts">${S.resumable ? `<button class="btn go" id="goBtn">Continue from “${esc(S.resumeFrom)}”</button>` : '<button class="btn go" id="retryBtn">Try again</button>'}<button class="btn" id="homeBtn">Go to Home</button>${S.resumable ? '<button class="btn plain" id="overBtn">Redo all steps</button>' : ''}</div>
+    <div class="acts">${login ? '<button class="btn go" id="shopLogin">Log in to Shopify</button>' : ''}${S.resumable ? `<button class="btn${login ? '' : ' go'}" id="goBtn">Continue from “${esc(S.resumeFrom)}”</button>` : `<button class="btn${login ? '' : ' go'}" id="retryBtn">Try again</button>`}<button class="btn" id="homeBtn">Go to Home</button>${S.resumable ? '<button class="btn plain" id="overBtn">Redo all steps</button>' : ''}</div>
     ${S.error ? `<details class="tech"><summary>Technical details (for a developer)</summary><pre class="console">${esc(S.error)}\n\n${esc(logText(30))}</pre></details>` : ''}`), true);
   wireResumeButtons();
+  const id = S.id;
+  if (login) $('shopLogin').onclick = async (e) => { if (await connectTo('shopify', e.currentTarget, { store: S.domain || S.input?.store || '' }) && S.id === id && $('shopLogin')) ($('goBtn') || $('retryBtn')).click(); };
   if ($('retryBtn')) $('retryBtn').onclick = async (e) => {
     const i = S.input || {};
     const b = e.currentTarget;

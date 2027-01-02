@@ -90,12 +90,12 @@ Tick these off once. Later, the light at the top right of Narad (**Ready to chec
 | ☐ | **Linux, macOS or Windows 10/11** | Narad runs on all three | On Windows use [Git for Windows](https://git-scm.com/download/win) with Git Bash: the safety checks need it |
 | ☐ | **Node.js 20+** | Runs Narad | [nodejs.org](https://nodejs.org) or `nvm install 20` |
 | ☐ | **Claude Code**, logged in | AI review, special requests and fixes | `claude auth login` |
-| ☐ | **Git** + your name | Downloads theme code, commits fixes | `git config --global user.name "Your Name"` |
-| ☐ | **GitHub login** ¹ | Reads the client theme repos, sends fix branches | `gh auth login`, or an SSH key on GitHub (`ssh -T git@github.com` says *Hi*) |
-| ☐ | **Shopify CLI** ¹ | Makes the private preview theme to test on | `npm install -g @shopify/cli` |
+| ☐ | **Git** + your name | Downloads theme code, commits fixes | In Narad: the light at the top right → Git |
+| ☐ | **GitHub login** ¹ | Reads the client theme repos, sends fix branches | In Narad: **Connections** → GitHub → **Connect**, or an SSH key on GitHub (`ssh -T git@github.com` says *Hi*) |
+| ☐ | **Shopify CLI** ¹ | Makes the private preview theme to test on | In Narad: the light at the top right → **Install**. Then **Connections** → Shopify → **Connect** |
 | ☐ | **Store access** ¹ | Staff or collaborator account on each client store | Ask the project manager |
 | ☐ | *GitHub CLI* (optional) | Opens pull requests for you | Install `gh`, then `gh auth login` |
-| ☐ | *Figma* (optional) | Pixel-by-pixel design check | In Claude Code: `/mcp` → authenticate `plugin:figma:figma` |
+| ☐ | *Figma* (optional) | Pixel-by-pixel design check | In Narad: **Connections** at the top right → Figma → **Connect** |
 
 ¹ Only for **Check and fix**. **Report only** works without it.
 
@@ -308,16 +308,16 @@ Click the light at the top right (**Ready to check**, or **1 thing to set up**) 
 | Narad says | Do this |
 |---|---|
 | **Claude Code: not logged in** | `claude auth login` |
-| **Shopify CLI: not found** | `npm install -g @shopify/cli` |
-| **GitHub login for git: git cannot log in to GitHub** | `gh auth login`, or add your SSH key on GitHub |
-| **Git: no user.name** | `git config --global user.name "Your Name"` |
-| **Test browser (Chromium): missing** | `npx playwright install chromium` |
-| **Figma: not connected** | Open Claude Code, run `/mcp`, authenticate `plugin:figma:figma` |
+| **Shopify CLI: not found** | Press **Install** next to it |
+| **GitHub login for git: git cannot log in to GitHub** | Press **Connect** next to it, or add your SSH key on GitHub |
+| **Git: no name for the fixes** | Type your name and email next to it, then **Save** |
+| **Test browser (Chromium): missing** | Press **Install** next to it |
+| **Figma: not connected** | Press **Connect** next to it and log in in the window that opens |
 | *"I was updated. Please start me again."* (after `git pull`) | Double-click the Narad icon or run `qa`. The old Narad closes by itself |
 | *"I can't open your design"* | Narad waits before the tests. Choose one: **Use pictures** (in Figma: select the page → Export → PNG, 1x), **Try a link**, or **Skip the design** |
-| *"Figma's reading limit is used up…"* | You are logged in, but a View seat can only be read a few times a month. Use pictures, ask for a Dev or Full seat in the team that owns the file, or copy the file to a team where you have one |
-| *"Figma is not connected on this computer."* | Open Claude Code, run `/mcp`, authenticate `plugin:figma:figma`, then **Try this link** |
-| *"I'm not logged in to `<store>` yet."* | `shopify theme list --store <shop>.myshopify.com`, log in with your staff account, then **Continue** or **Try again** |
+| *"Figma's reading limit is used up…"* | You are logged in, but a View seat can only be read a few times a month. Use pictures, press **Connections** → Figma → **Use another account**, ask for a Dev or Full seat in the team that owns the file, or copy the file to a team where you have one |
+| *"Figma is not connected on this computer."* | Press **Connect Figma** and log in. Narad then opens the same link again |
+| *"I'm not logged in to `<store>` yet."* | Press **Log in to Shopify** and use your staff account of the store. Narad then goes on by itself |
 | *"I couldn't open the theme code."* | Open the GitHub link in your browser. Your GitHub account needs access to that repo. No access? Use **Report only** |
 | *"That theme link doesn't work."* | Get a fresh preview link: Shopify admin → Online Store → Themes → Preview |
 | *"Claude's usage limit is reached."* | Wait until the limit resets, then **Continue**. Finished work is saved |

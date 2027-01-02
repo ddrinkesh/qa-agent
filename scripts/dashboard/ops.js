@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto';
 import { chromium } from '@playwright/test';
 import { ROOT } from '../lib/config.js';
 import { STATE_DIR } from '../lib/state.js';
-import { runClaude, extractJson } from '../lib/claude-headless.js';
 import { gitAuthStatus } from '../lib/git-auth.js';
 import { execCommand } from '../lib/platform.js';
+import { redact } from '../lib/redact.js';
 
 export const DASH_DIR = process.env.QA_DASHBOARD_DIR || path.join(STATE_DIR, 'dashboard');
 
@@ -28,8 +28,8 @@ const STARTED_WITH = codeStamp();
 /** True when Narad was updated while it was open: the page is then new and this program old, and they do not fit together. */
 export const outdated = () => codeStamp() !== STARTED_WITH;
 
-/** Each item: { key, label, status: ok|warn|fail, detail, fix } — fix = what to do on this PC. */
-export async function health({ figma = false } = {}) {
+/** Each item: { key, label, status: ok|warn|fail, detail, fix } — fix = what to do on this PC. Figma: lib/connections.js. */
+export async function health() {
   const items = [];
   const add = (key, label, status, detail, fix = '') => items.push({ key, label, status, detail, fix });
 
@@ -43,46 +43,70 @@ export async function health({ figma = false } = {}) {
   } catch {
     /* not installed */
   }
-  add('browser', 'Test browser (Chromium)', browserOk ? 'ok' : 'fail', browserOk ? 'installed' : 'missing', 'Run: qa (it installs it), or npx playwright install chromium');
+  add('browser', 'Test browser (Chromium)', browserOk ? 'ok' : 'fail', browserOk ? 'installed' : 'missing', 'Press Install, or run: npx playwright install chromium');
+  items.at(-1).install = 'browser';
 
-  const [shop, claude, git, gname, gh, gauth] = await Promise.all([
+  const [shop, claude, git, gname, gmail, gh, gauth] = await Promise.all([
     run('shopify', ['version']),
     run('claude', ['auth', 'status']),
     run('git', ['--version']),
     run('git', ['config', '--global', 'user.name']),
+    run('git', ['config', '--global', 'user.email']),
     run('gh', ['auth', 'status']),
     gitAuthStatus(),
   ]);
-  add('shopify', 'Shopify CLI', shop.ok ? 'ok' : 'fail', shop.ok ? shop.out.trim().split('\n').pop() : 'not found', 'Install: npm install -g @shopify/cli. Each store needs one login on this PC: shopify theme list --store <shop>.myshopify.com');
+  add('shopify', 'Shopify CLI', shop.ok ? 'ok' : 'fail', shop.ok ? shop.out.trim().split('\n').pop() : 'not found', 'Press Install, or run: npm install -g @shopify/cli. Only needed for Check and fix.');
+  items.at(-1).install = 'shopify';
   let cl = null;
   try {
     cl = JSON.parse(claude.out);
   } catch {
     /* not JSON */
   }
-  add('claude', 'Claude Code (AI review and fixes)', cl?.loggedIn ? 'ok' : 'fail', cl?.loggedIn ? `logged in${cl.loginExpiresAt ? `, until ${cl.loginExpiresAt.slice(0, 10)}` : ''}` : 'not logged in', 'On this PC run: claude auth login');
-  add('git', 'Git', git.ok && gname.out.trim() ? 'ok' : git.ok ? 'warn' : 'fail', git.ok ? `${git.out.trim()}${gname.out.trim() ? `, commits as ${gname.out.trim()}` : ', no user.name'}` : 'not found', 'Set the commit name: git config --global user.name "QA Agent"; private repos need an SSH key or a credential helper on this PC.');
+  add('claude', 'Claude Code (AI review and fixes)', cl?.loggedIn ? 'ok' : 'fail', cl?.loggedIn ? `logged in${cl.loginExpiresAt ? `, until ${cl.loginExpiresAt.slice(0, 10)}` : ''}` : 'not logged in', 'Press Connect, or run on this PC: claude auth login');
+  items.at(-1).connect = 'claude';
+  const [name, email] = [gname.out.trim(), gmail.out.trim()];
+  add('git', 'Git', git.ok && name && email ? 'ok' : git.ok ? 'warn' : 'fail', git.ok ? `${git.out.trim()}${name && email ? `, commits as ${name}` : ', no name for the fixes'}` : 'not found', git.ok ? 'Who makes the fixes? GitHub shows this name and email with each of them.' : 'Install Git from git-scm.com, then start Narad again.');
+  if (git.ok) items.at(-1).git = { name, email };
   add(
     'gitauth',
     'GitHub login for git (private repos)',
     gauth.ok ? 'ok' : 'fail',
-    gauth.ok ? `can download via ${gauth.ways.join(' and ')}` : 'git cannot log in to GitHub: no credential helper, GitHub CLI not logged in, SSH key not accepted',
-    'On this PC run: gh auth login (Narad then uses that login), or add ~/.ssh/id_ed25519.pub to GitHub > Settings > SSH keys',
+    gauth.ok ? `can download via ${gauth.ways.join(' and ')}` : 'git cannot log in to GitHub: no GitHub account in git or GitHub CLI, SSH key not accepted',
+    'Press Connect, or add ~/.ssh/id_ed25519.pub to GitHub > Settings > SSH keys',
   );
+  items.at(-1).connect = 'github';
   add('github', 'GitHub CLI (optional)', gh.ok ? 'ok' : 'warn', gh.ok ? 'logged in: PRs are created directly' : 'not installed: "Send fixes" pushes the branch and opens the GitHub "Create pull request" page', 'Optional: install gh and run gh auth login');
-
-  if (figma) {
-    try {
-      const r = await runClaude({ prompt: 'Call mcp__plugin_figma_figma__whoami once. Reply with JSON only: {"ok":true|false,"handle":"..."}', allowedTools: ['mcp__plugin_figma_figma__whoami'], env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }, timeoutMs: 120_000 });
-      const j = extractJson(r.text);
-      add('figma', 'Figma (design checks)', j.ok ? 'ok' : 'fail', j.ok ? `connected as ${j.handle}` : 'not connected', 'On this PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
-    } catch (e) {
-      add('figma', 'Figma (design checks)', 'fail', String(e.message).slice(0, 160), 'On this PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
-    }
-  } else {
-    add('figma', 'Figma (design checks)', 'warn', 'not tested yet (click Test Figma)', 'On this PC open Claude Code, run /mcp and authenticate plugin:figma:figma');
-  }
   return { items, ok: !items.some((i) => i.status === 'fail') };
+}
+
+const say = (message) => Object.assign(new Error(message), { userFacing: true });
+
+/** The name and email git puts on commits of this computer's user (git config --global). */
+export async function saveGitName(rawName, rawEmail) {
+  const [name, email] = [rawName, rawEmail].map((v) => String(v ?? '').trim());
+  if (!NAME_OK.test(name)) throw say('Name: 1–40 letters or digits (space, dot, dash, underscore and apostrophe are fine)');
+  if (!/^[\w.+][\w.+-]*@[\w-]+(\.[\w-]+)+$/.test(email) || email.length > 100) throw say('That does not look like an email address.');
+  for (const [key, value] of [['user.name', name], ['user.email', email]]) {
+    if (!(await run('git', ['config', '--global', key, value])).ok) throw say('Git could not save it. Ask a developer to look at the git settings of this computer.');
+  }
+}
+
+const INSTALLS = {
+  shopify: ['npm', ['install', '-g', '@shopify/cli']],
+  browser: [process.execPath, [path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js'), 'install', 'chromium']],
+};
+let installing = null;
+/** Install 'shopify' (the CLI) or 'browser' (Chromium). Takes minutes; one at a time. */
+export async function install(what) {
+  if (!Object.hasOwn(INSTALLS, what)) throw say('Unknown program');
+  if (installing) throw say('I am already installing something. Wait until it is done.');
+  const [cmd, args] = INSTALLS[what];
+  installing = new Promise((resolve) => execCommand(cmd, args, { cwd: ROOT, timeout: 15 * 60_000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => resolve(err ? String(stderr || stdout || err.message) : '')));
+  const failed = await installing.finally(() => (installing = null));
+  if (/EACCES|EPERM/.test(failed)) throw say(`This computer does not let me install it. Ask its administrator to run: ${what === 'shopify' ? 'npm install -g @shopify/cli' : 'npx playwright install chromium'}`);
+  if (failed) throw say(`It was not installed: ${redact(failed).trim().split('\n').slice(-2).join(' ').slice(0, 300)}`);
+  if (what === 'shopify' && !(await run('shopify', ['version'])).ok) throw say('It is installed, but I cannot find it yet. Close Narad and start it again.');
 }
 
 // ---- history ----

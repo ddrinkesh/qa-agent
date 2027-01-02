@@ -717,3 +717,29 @@ test('design frames: with one page chosen an unnamed frame needs no question; tw
   assert.deepEqual(mapFrames([f('a', 'Product', 1440)], ['home']).map((m) => [m.template, m.sure]), [['product', false]]);
   assert.deepEqual(mapFrames([f('a', 'Frame 12', 1440), f('b', 'Cart', 375)]).map((m) => [m.template, m.sure]), [['home', false], ['cart', true]]);
 });
+
+test('Shopify CLI: why a command failed is read from its boxed message', async () => {
+  const { failReason } = await import('../lib/shopify-cli.js');
+  const box = (...lines) => `╭─ error ─────╮\n│             │\n${lines.map((l) => `│  ${l}  │`).join('\n')}\n╰─────────────╯`;
+  assert.equal(failReason({ code: 1, stderr: box('Authorization is', 'required to continue, but the current') }), 'login');
+  assert.equal(failReason({ code: 1, stderr: box('You are not authorized to use the', 'CLI to develop in the provided store: a') }), 'access');
+  assert.equal(failReason({ code: 2, stderr: box('Nonexistent flag: --x') }), '');
+  assert.equal(failReason({ code: 127, stderr: 'Error: spawn shopify ENOENT' }), 'missing');
+});
+
+test('connections: picks the connected Figma server by its address', async () => {
+  const { parseServers, figmaServers } = await import('../lib/connections.js');
+  const all = parseServers([
+    'Checking MCP server health…',
+    'claude.ai Slack: https://mcp.slack.com/mcp - ! Needs authentication',
+    'claude.ai Figma: https://mcp.figma.com/mcp - ✔ Connected',
+    'plugin:figma:figma: https://mcp.figma.com/mcp (HTTP) - ! Needs authentication',
+    'figma: https://mcp.figma.com.example.com/mcp (HTTP) - ✔ Connected',
+    'claude.ai Asana: https://mcp.asana.com/sse - ✘ Failed to connect — HTTP 410',
+    'plugin:design:gmail:  (HTTP) - - Not configured',
+  ].join('\n'));
+  assert.deepEqual(all.map((s) => s.status), ['needs-auth', 'connected', 'needs-auth', 'connected', 'failed']);
+  assert.deepEqual(figmaServers(all).map((s) => s.name), ['claude.ai Figma', 'plugin:figma:figma']);
+  const { openTerminal } = await import('../lib/platform.js');
+  assert.throws(() => openTerminal('claude', ['mcp', 'login', 'x" & calc']), /Unsafe/);
+});

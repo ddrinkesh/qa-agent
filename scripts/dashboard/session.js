@@ -888,7 +888,9 @@ export class Session extends EventEmitter {
     try {
       themes = await listThemes(this.cfg);
     } catch (e) {
-      throw new Error(`No Shopify CLI access to ${this.domain}. Log in once in a terminal with: shopify theme list --store ${this.domain}  (or set ${this.cfg.token_env || 'token_env'} in .env), then start again. Details: ${e.message}`);
+      if (e.reason === 'missing') throw new Error('Shopify CLI is not installed on this computer.');
+      if (!e.reason) throw new Error(`Shopify did not list the themes of ${this.domain}. Details: ${e.message}`);
+      throw new Error(`No Shopify CLI access to ${this.domain}${e.reason === 'access' ? ' with this account' : ''}. Log in once: Connections, Shopify (or set ${this.cfg.token_env || 'token_env'} in .env), then start again. Details: ${e.message}`);
     }
     const live = themes.find((t) => t.role === 'main' || t.role === 'live');
     this.liveThemeId = live?.id;

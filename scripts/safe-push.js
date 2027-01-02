@@ -55,7 +55,7 @@ for (const f of only) {
   if (!fs.statSync(p).isFile()) die(`BLOCKED: ${f} is not a regular file`);
 }
 
-const flags = ['theme', 'push', '--theme', themeId, '--path', dir, '--nodelete', '--no-input', '--json'];
+const flags = ['theme', 'push', '--theme', themeId, '--path', dir, '--nodelete', '--json'];
 for (const f of only) flags.push('--only', f);
 const res = await runShopify(flags, { cfg });
 if (res.code !== 0) die(`Push failed (exit ${res.code}): ${res.stderr.trim().split('\n').slice(-3).join(' ')}`);

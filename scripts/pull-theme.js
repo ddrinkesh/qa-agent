@@ -45,7 +45,7 @@ export async function resolveThemePath(cfg, themeId, { refresh = false } = {}) {
   if (ownDuplicate || (fs.existsSync(marker) && !refresh)) return { path: dir, source: 'cache' };
   fs.mkdirSync(dir, { recursive: true });
   fs.rmSync(marker, { force: true }); // only the marker file: theme files are never deleted here
-  const res = await runShopify(['theme', 'pull', '--theme', id, '--path', dir, '--no-input'], { cfg });
+  const res = await runShopify(['theme', 'pull', '--theme', id, '--path', dir], { cfg });
   if (res.code !== 0) throw new Error(`theme pull failed: ${res.stderr.trim().split('\n').slice(-2).join(' ')}`);
   fs.writeFileSync(marker, JSON.stringify({ theme_id: id, pulled_at: new Date().toISOString() }) + '\n');
   return { path: dir, source: 'pulled' };

@@ -17,13 +17,16 @@ import { pipeline } from 'node:stream';
 import { parseArgs } from '../lib/args.js';
 import { ROOT, SCOPES, listStores } from '../lib/config.js';
 import { Session } from './session.js';
-import { health, outdated, recentProjects, readHistory, audit, readName, saveName } from './ops.js';
+import { health, outdated, recentProjects, readHistory, audit, readName, saveName, saveGitName, install } from './ops.js';
 import { redact } from '../lib/redact.js';
 import { reapOrphans, killTree } from '../lib/procs.js';
 import { STATE_DIR } from '../lib/state.js';
 import { MAX_BYTES, pictureLinks, savePicture } from '../design/pictures.js';
 import { cleanPages } from '../lib/pages.js';
+import { parseStoreLink, resolveCustomDomain } from '../lib/intake.js';
 import { here, openUrl } from '../lib/platform.js';
+import { connect, connections, savedDomains } from '../lib/connections.js';
+import { chooseGithubAccount } from '../lib/git-auth.js';
 
 const args = parseArgs();
 const PORT = Number(args.port || process.env.QA_DASHBOARD_PORT || 4317);
@@ -107,6 +110,33 @@ function readBody(req, max = 100_000) {
 const okHost = (req) => HOSTS.has(String(req.headers.host || '').toLowerCase());
 const okOrigin = (req) => !req.headers.origin || req.headers.origin.toLowerCase() === `${SCHEME}://${String(req.headers.host).toLowerCase()}`;
 
+const userFacing = (p) => p.catch((e) => { throw e.userFacing ? new UserError(e.message) : e; });
+
+/** connections(), for Shopify with the stores this computer knows; the last one is tried when none is given. */
+async function connectionsOf(only, store) {
+  if (only !== 'shopify') return connections(only);
+  const domains = [...recentProjects(30).map((p) => p.domain || p.store), ...savedDomains()].flatMap((s) => {
+    try {
+      return [parseStoreLink(s).domain || []].flat();
+    } catch {
+      return [];
+    }
+  });
+  const stores = [...new Set(domains)];
+  let domain = stores[0];
+  if (store) {
+    let link;
+    try {
+      link = parseStoreLink(store);
+      domain = link.domain || (await resolveCustomDomain(link.customDomain)).domain;
+    } catch (e) {
+      throw new UserError(link ? 'I did not find a Shopify store there. Use its .myshopify.com address.' : e.message);
+    }
+  }
+  const { items } = await connections(only, domain);
+  return { items: items.map((i) => ({ ...i, stores })) };
+}
+
 async function handle(req, res) {
   if (!okHost(req)) return send(res, 403, { error: 'Open the dashboard by its address, for example ' + [...HOSTS][0] });
   const url = new URL(req.url, `${SCHEME}://${req.headers.host}`);
@@ -118,7 +148,7 @@ async function handle(req, res) {
 
   if (req.method === 'GET') {
     // Another web site can make the browser send GETs here (an <img> tag), and some GETs
-    // start work (?figma=1 runs Claude). Browsers mark those requests as cross-site.
+    // start work (/api/connections runs Claude Code). Browsers mark those requests as cross-site.
     if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, { error: 'forbidden' });
     if (url.pathname === '/api/me') return send(res, 200, { user: userName(), named: !!readName(), csrf: CSRF, stores: listStores(), outdated: outdated() });
     if (url.pathname === '/api/state') return send(res, 200, session ? session.snapshot() : { status: 'idle' });
@@ -138,7 +168,8 @@ async function handle(req, res) {
       });
       return;
     }
-    if (url.pathname === '/api/health') return send(res, 200, await health({ figma: url.searchParams.get('figma') === '1' }));
+    if (url.pathname === '/api/health') return send(res, 200, await health());
+    if (url.pathname === '/api/connections') return send(res, 200, await connectionsOf(url.searchParams.get('only'), url.searchParams.get('store')));
     if (url.pathname === '/api/recent') {
       // Unfinished runs whose saved state is still there can continue instead of starting over.
       const canGo = (h) => ['error', 'stopped', 'interrupted', 'running', 'fixing'].includes(h.status) && h.id !== session?.id && fs.existsSync(path.join(STATE_DIR, 'sessions', String(h.id).replace(/[^\w-]/g, ''), 'resume.json'));
@@ -187,6 +218,30 @@ async function handle(req, res) {
     if (!outdated() || busy || !process.env.QA_LAUNCHER) return send(res, 409, { error: 'Cannot restart by itself now.' });
     audit(who, 'restart', 'updated');
     setTimeout(() => shutdown('updated', 75), 200);
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/connect') {
+    const what = String(body.what || '');
+    if (!['claude', 'shopify', 'figma', 'github'].includes(what)) throw new UserError('Unknown connection');
+    const another = body.another === true;
+    if (another && session && ACTIVE.includes(session.status)) throw new UserError('A checkup is running with this account. Change the account when it is finished.');
+    const r = await connect(what, { another });
+    if (!r.done) audit(who, 'connect', what + (another ? ' (another account)' : '')); // that a login was opened, nothing about the account
+    return send(res, 200, r);
+  }
+  if (url.pathname === '/api/install') {
+    const what = String(body.what || '');
+    audit(who, 'install', what.slice(0, 20));
+    await userFacing(install(what));
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/git-name') {
+    await userFacing(saveGitName(body.name, body.email));
+    audit(who, 'git-name');
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/github-account') {
+    await chooseGithubAccount(String(body.name || ''));
     return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/design-picture') return send(res, 200, savePicture({ name: body.name, data: body.data }));

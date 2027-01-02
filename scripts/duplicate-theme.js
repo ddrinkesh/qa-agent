@@ -22,7 +22,7 @@ const date = new Date().toISOString().slice(0, 16).replace('T', ' ');
 const name = (args.name || `QA fix ${date}`).slice(0, 50);
 
 const before = new Set((await listThemes(cfg)).map((t) => t.id));
-const res = await runShopify(['theme', 'duplicate', '--theme', from, '--name', name, '--force', '--json', '--no-input'], { cfg });
+const res = await runShopify(['theme', 'duplicate', '--theme', from, '--name', name, '--force', '--json'], { cfg });
 if (res.code !== 0) die(`Duplicate failed (exit ${res.code}): ${res.stderr.trim().split('\n').slice(-3).join(' ')}`);
 
 let newId;
@@ -44,7 +44,7 @@ if (!g.ok) die(`${g.message}\nNew theme was NOT registered as a fix target.`, g.
 registerDuplicate({ store: cfg.slug, theme_id: newId, name, from_theme_id: from });
 
 const dir = workThemeDir(cfg.slug, newId);
-const pull = await runShopify(['theme', 'pull', '--theme', newId, '--path', dir, '--no-input'], { cfg });
+const pull = await runShopify(['theme', 'pull', '--theme', newId, '--path', dir], { cfg });
 if (pull.code !== 0) die(`Duplicated as ${newId} but pull failed: ${pull.stderr.trim().split('\n').slice(-2).join(' ')}`);
 
 console.log(JSON.stringify({ theme_id: newId, name, from_theme_id: from, path: dir }, null, 2));

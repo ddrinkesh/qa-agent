@@ -23,7 +23,7 @@ export function startThemeDev(cfg, { dir, port = 9292, onLine = () => {} } = {})
   const pw = secret(cfg, 'password');
   if (pw) env.SHOPIFY_FLAG_STORE_PASSWORD = pw;
 
-  const args = ['theme', 'dev', '--store', cfg.domain, '--path', dir, '--port', String(port), '--nodelete', '--no-color', '--no-input', '--live-reload', 'off', '--error-overlay', 'silent'];
+  const args = ['theme', 'dev', '--store', cfg.domain, '--path', dir, '--port', String(port), '--nodelete', '--no-color', '--live-reload', 'off', '--error-overlay', 'silent'];
   const child = spawnGroup('shopify', args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] }, 'theme dev');
 
   const lines = []; // { t, text }

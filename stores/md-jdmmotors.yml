@@ -1,0 +1,14 @@
+# Created by the QA dashboard on 2027-01-02 from a report-only checkup (no theme code)
+# Review and extend (pages, apps, markets, figma_url). Secrets go in .env, never here.
+name: md-jdmmotors
+access: admin
+domain: md-jdmmotors.myshopify.com
+theme_type: custom
+# preview_theme_id is set per session: the Shopify CLI development theme
+password_env: MD_JDMMOTORS_STOREFRONT_PASSWORD   # only if the storefront is password protected
+token_env: MD_JDMMOTORS_THEME_TOKEN              # optional Theme Access token; else the shopify CLI login is used
+apps: []
+checkout_mode: reach_only
+dev_store: false
+budgets: default
+devices: [mobile, desktop]
